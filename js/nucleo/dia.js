@@ -5,15 +5,18 @@
 //           cantidades en milésimas, dinero en céntimos. «cambios»: cambios de precio durante el día.
 //           «mermaPct»: % de limpieza, se fija al terminar el cierre (hasta entonces, el del catálogo).
 //   caja:   { fondo: 15000, contado, tarjeta, bizum, desglose: { 5000: 2, … }, movimientos: [{ tipo, importe, concepto, hora }] },
-//   salidas: [{ producto, tipo: 'retirada' | 'merma', cantidad, motivo, hora }],   ver cierre.js
+//   salidas: [{ producto, tipo: 'retirada' | 'merma', cantidad, motivo, hora, orden }],   ver cierre.js
 //   congelado: { 'cong-gamba': { llega, queda, sinVenta, pvp, coste } },             ver congelado.js
-//   cerrado: { hora: '13:40' },
+//   cerrado: { hora: '13:40', regla: 2, firma: { teorico, cobrado, diferencia, estado, ganancia }, stockFijo: true },
+//            «regla»: 2 = las salidas cuentan en su tramo de precio. Sin «regla» = cerrado con la regla
+//            anterior (todas las salidas al final del día): se conserva tal cual, sin recalcular.
+//            «firma»: las cifras del cuadre al cerrar, para notar si algo cambia después.
 // }
 
 import { importe } from './numeros.js';
 import { gananciaPorUnidad } from './productos.js';
 import { sumarDias } from './fechas.js';
-import { ventaProducto } from './cuadre.js';
+import { ventaProducto, horaValida, ordenValido } from './cuadre.js';
 
 // A partir de qué cambio se avisa de que un precio es muy distinto al del último día
 const CAMBIO_LLAMATIVO = 0.4;
@@ -88,6 +91,21 @@ export function fijarMermas(dias, productos, fecha) {
   }
 }
 
+// Al terminar el cierre se fijan también el precio y el coste del género (el que se está viendo):
+// si venían del catálogo o del día anterior y luego cambian, el día cerrado no se mueve.
+export function fijarPreciosGenero(dias, productos, fecha) {
+  for (const p of productos) {
+    if (!tieneGenero(dias, p, fecha)) continue;
+    const linea = dias[fecha].genero[p.id];
+    for (const c of ['pvp', 'coste']) {
+      if (linea[c] == null) {
+        const v = valorPropuesto(dias, p, fecha, c);
+        if (v != null) linea[c] = v;
+      }
+    }
+  }
+}
+
 // Días cerrados antes de que se guardara la merma: se les fija la que tiene ahora el producto.
 export function completarMermasCerradas(datos) {
   for (const fecha of Object.keys(datos.dias)) {
@@ -150,8 +168,10 @@ export function precioActual(linea) {
 }
 
 // Comprueba un cambio antes de guardarlo. Devuelve { error } o { avisos: [{ tipo, antes }] }
-export function revisarCambio(linea, { quedaban, pvp }, cerrado = false) {
+export function revisarCambio(linea, { quedaban, pvp, hora, orden }, cerrado = false) {
   if (cerrado) return { error: 'cerrado' };
+  if (hora != null && hora !== '' && !horaValida(hora)) return { error: 'hora-mal' };
+  if (orden != null && !ordenValido(orden)) return { error: 'orden-mal' };
   if (!(linea.inicio > 0)) return { error: 'sin-genero' };
   if (quedaban == null) return { error: 'falta-cantidad' };
   if (pvp == null) return { error: 'falta-precio' };
@@ -184,6 +204,7 @@ export function ponerCambio(dias, producto, fecha, cambio) {
   const linea = dias[fecha].genero[producto.id];
   const nuevo = { quedaban: cambio.quedaban, pvp: cambio.pvp };
   if (cambio.hora) nuevo.hora = cambio.hora;
+  if (cambio.orden != null) nuevo.orden = cambio.orden;
   linea.cambios = [...(linea.cambios || []), nuevo]
     .map((c, i) => ({ c, i }))
     .sort((a, b) => b.c.quedaban - a.c.quedaban || a.i - b.i) // a igual cantidad, en el orden en que se apuntaron
@@ -225,7 +246,21 @@ export function esHabitual(dias, id, fecha, diasAtras = 14) {
   return Object.keys(dias).some((f) => f >= desde && f < fecha && (dias[f].genero?.[id]?.inicio || 0) > 0);
 }
 
+// Hora y orden de un cambio de precio ya apuntado (para ordenarlo respecto a retiradas y mermas)
+export function cambiarMomentoCambio(dias, producto, fecha, indice, { hora = null, orden = null }) {
+  const c = dias[fecha]?.genero?.[producto.id]?.cambios?.[indice];
+  if (dias[fecha]?.cerrado) return { error: 'cerrado' };
+  if (!c) return { error: 'sin-cambio' };
+  if (hora != null && hora !== '' && !horaValida(hora)) return { error: 'hora-mal' };
+  if (orden != null && !ordenValido(orden)) return { error: 'orden-mal' };
+  if (hora) c.hora = hora; else delete c.hora;
+  if (orden != null) c.orden = orden; else delete c.orden;
+  return {};
+}
+
+// Un día con el cierre terminado no se borra: primero hay que reabrirlo.
 export function borrarDia(dias, fecha) {
+  if (dias[fecha]?.cerrado) return false;
   const habia = fecha in dias;
   delete dias[fecha];
   return habia;

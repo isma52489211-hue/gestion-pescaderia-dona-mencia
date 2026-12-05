@@ -5,11 +5,13 @@
 //
 //   producto.stockPartida = { fecha, cantidad }   lo que había al empezar ese día, la primera vez que se apunta
 //   producto.stockIdeal   cantidad que conviene tener en la tienda (para la lista de reposición)
-//   dias[f].congelado[id] = { llega, queda, sinVenta, pvp, coste }
+//   dias[f].congelado[id] = { llega, queda, sinVenta, pvp, coste, habia }
 //     llega     lo que llega ese día del almacén
 //     queda     lo que queda al cerrar (contado a ciegas)
 //     sinVenta  true = «no se ha vendido nada» (sin enseñar cuánto había)
 //     pvp/coste se fijan al terminar el cierre, para que un cambio de precio no mueva los días antiguos
+//     habia     lo que había (inicio + llega), fijado al terminar el cierre: corregir o borrar un día
+//               anterior ya no mueve un día cerrado. Solo vale mientras el día está cerrado.
 //
 // Lo vendido = lo que había + lo que llega − lo que queda − retiradas y mermas.
 // Cantidades en milésimas y dinero en céntimos.
@@ -24,6 +26,9 @@ export const salidasDe = (dias, fecha, id) => (dias[fecha]?.salidas || [])
   .reduce((suma, s) => suma + s.cantidad, 0);
 
 const datosDia = (dias, fecha, id) => dias[fecha]?.congelado?.[id] || {};
+
+// Lo que había fijado al cerrar (null si el día no está cerrado o no se fijó)
+const habiaFijado = (dias, fecha, id) => (dias[fecha]?.cerrado ? datosDia(dias, fecha, id).habia ?? null : null);
 
 // Lo que queda al cerrar un día: lo contado o, si «no se ha vendido nada», lo que había menos lo que salió.
 // null = sin contar.
@@ -42,7 +47,7 @@ export function inicioDelDia(dias, producto, fecha) {
   for (const f of anteriores) {
     const c = datosDia(dias, f, producto.id);
     const salidas = salidasDe(dias, f, producto.id);
-    const habia = stock + (c.llega || 0);
+    const habia = habiaFijado(dias, f, producto.id) ?? stock + (c.llega || 0);
     // Un día sin contar (la tienda no abrió) no vende nada: solo restan las retiradas y mermas
     stock = quedaAlCerrar(c, habia, salidas) ?? Math.max(0, habia - salidas);
   }
@@ -55,7 +60,8 @@ export const stockActual = (dias, producto, hoy) => inicioDelDia(dias, producto,
 // Todo lo de un producto congelado en un día
 export function lineaCongelado(dias, producto, fecha) {
   const c = datosDia(dias, fecha, producto.id);
-  const inicio = inicioDelDia(dias, producto, fecha);
+  const fijado = habiaFijado(dias, fecha, producto.id);
+  const inicio = fijado != null ? fijado - (c.llega || 0) : inicioDelDia(dias, producto, fecha);
   const habia = inicio == null ? null : inicio + (c.llega || 0);
   const salidas = salidasDe(dias, fecha, producto.id);
   const queda = habia == null ? null : quedaAlCerrar(c, habia, salidas);
@@ -73,8 +79,11 @@ export function lineaCongelado(dias, producto, fecha) {
 }
 
 // Los congelados que cuentan en un día: los que tenían algo en la tienda (aunque estén archivados)
+// En un día cerrado con el stock fijado, solo los que se fijaron al cerrar.
 export const congeladosDelDia = (dias, productos, fecha) => productos
-  .filter((p) => esCongelado(p) && (lineaCongelado(dias, p, fecha).habia || 0) > 0);
+  .filter((p) => esCongelado(p) && (dias[fecha]?.cerrado?.stockFijo
+    ? (datosDia(dias, fecha, p.id).habia || 0) > 0
+    : (lineaCongelado(dias, p, fecha).habia || 0) > 0));
 
 // Congelados en uso de los que todavía no se sabe cuánto hay
 export const sinStockDePartida = (productos, fecha) => productos
@@ -113,6 +122,29 @@ export function fijarPreciosCongelado(dias, productos, fecha) {
     if (c.pvp == null && p.pvp != null) c.pvp = p.pvp;
     if (c.coste == null && p.coste != null) c.coste = p.coste;
   }
+}
+
+// Al terminar el cierre se fija lo que había de cada congelado (ver «habia» arriba).
+// Se llama con el día ya marcado como cerrado o justo antes de marcarlo.
+export function fijarStockCongelado(dias, productos, fecha) {
+  const lista = productos.filter(esCongelado).map((p) => ({ p, habia: lineaCongelado(dias, p, fecha).habia }));
+  for (const { p, habia } of lista) {
+    if (!(habia > 0)) continue;
+    const todos = (dias[fecha].congelado ||= {});
+    const c = (todos[p.id] ||= {});
+    c.habia ??= habia;
+  }
+}
+
+// Al reabrir, lo fijado se suelta para que se pueda corregir
+export function soltarStockCongelado(dias, fecha) {
+  const todos = dias[fecha]?.congelado;
+  if (!todos) return;
+  for (const [id, c] of Object.entries(todos)) {
+    delete c.habia;
+    if (!Object.keys(c).length) delete todos[id];
+  }
+  if (!Object.keys(todos).length) delete dias[fecha].congelado;
 }
 
 // La primera vez: cuánto hay en la tienda al empezar ese día. Después, el stock lo llevan los cierres.

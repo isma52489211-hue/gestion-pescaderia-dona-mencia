@@ -39,7 +39,10 @@ function limpiar(datos) {
 
 // Comprueba un producto antes de guardarlo.
 // Devuelve { errores: { campo: mensaje }, avisos: [mensaje] }. Con errores no se guarda; los avisos solo informan.
-export function revisarProducto(datos, catalogo = [], idPropio = null) {
+//
+// «dias» (si se da): con días apuntados, un producto no puede pasar de congelado a otro tipo ni al revés,
+// porque los días cerrados se cuentan distinto (el congelado lleva stock). Hay que crear otro y archivar este.
+export function revisarProducto(datos, catalogo = [], idPropio = null, dias = null) {
   const p = limpiar(datos);
   const errores = {};
   const avisos = [];
@@ -52,6 +55,14 @@ export function revisarProducto(datos, catalogo = [], idPropio = null) {
   }
 
   if (!TIPOS[p.tipo]) errores.tipo = 'Elige el tipo de producto.';
+  else if (idPropio && dias) {
+    const antes = catalogo.find((x) => x.id === idPropio);
+    if (antes && (antes.tipo === 'congelado') !== (p.tipo === 'congelado') && tieneDatos(dias, antes)) {
+      errores.tipo = antes.tipo === 'congelado'
+        ? 'Este congelado ya tiene días apuntados: no se puede pasar a fresco. Crea otro producto y archiva este.'
+        : 'Este producto ya tiene días apuntados: no se puede pasar a congelado. Crea otro producto y archiva este.';
+    }
+  }
   if (p.pvp != null && !(Number.isInteger(p.pvp) && p.pvp > 0)) errores.pvp = 'El precio de venta tiene que ser mayor que 0.';
   if (p.coste != null && !(Number.isInteger(p.coste) && p.coste >= 0)) errores.coste = 'El coste no puede ser negativo.';
   if (!(p.mermaPct >= 0 && p.mermaPct < 100)) errores.mermaPct = 'La merma tiene que estar entre 0 y 99 %.';
@@ -62,6 +73,13 @@ export function revisarProducto(datos, catalogo = [], idPropio = null) {
     if (g && g.ganancia <= 0) avisos.push('Con este precio y este coste no se gana dinero.');
   }
   return { errores, avisos };
+}
+
+// ¿Hay algo apuntado de este producto en algún día (género, congelado, retiradas o stock de partida)?
+export function tieneDatos(dias, producto) {
+  if (producto.stockPartida) return true;
+  return Object.values(dias).some((d) => d && (d.genero?.[producto.id] || d.congelado?.[producto.id]
+    || (d.salidas || []).some((s) => s.producto === producto.id)));
 }
 
 export const hayErrores = (revision) => Object.keys(revision.errores).length > 0;
