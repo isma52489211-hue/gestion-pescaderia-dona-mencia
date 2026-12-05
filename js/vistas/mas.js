@@ -1,7 +1,9 @@
 // Sección «Más»: productos, copia de seguridad y datos de la app.
 
 import { $, ICONO, escapar, avisar, comprobarGuardado } from '../ui.js';
-import { estado, guardar, descargarCopia, leerCopia, restaurarCopia } from '../datos/almacen.js';
+import { estado, guardar, descargarCopia, leerCopia, restaurarCopia, copiasAnteriores, deshacerRestauracion } from '../datos/almacen.js';
+import { diferenciasCopia } from '../nucleo/copia.js';
+import { fechaCorta } from '../nucleo/fechas.js';
 import {
   TIPOS, normalizar, revisarProducto, hayErrores, crearProducto, cambiarProducto,
   gananciaPorUnidad, activos, archivados, estadoCatalogo, catalogoDeLuque,
@@ -39,7 +41,8 @@ function resumenCatalogo() {
 }
 
 function pintarMenu() {
-  const copia = estado.ajustes.ultimaCopia;
+  const copia = estado.ajustes?.ultimaCopia;
+  const anteriores = copiasAnteriores();
   const textoCopia = copia
     ? `Última copia descargada: ${new Date(copia).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}.`
     : 'Todavía no has descargado ninguna copia.';
@@ -61,6 +64,8 @@ function pintarMenu() {
           <input type="file" id="copia-restaurar" accept="application/json,.json" hidden>
         </label>
       </div>
+      ${anteriores.length ? `<p class="ayuda">Antes de cada restauración se guarda en el aparato lo que había (las ${anteriores.length > 1 ? `${anteriores.length} últimas veces` : 'última vez'}). Si te has equivocado, puedes volver atrás.</p>
+      <div class="botones"><button type="button" class="btn secundario" id="copia-deshacer">Deshacer la última restauración</button></div>` : ''}
     </section>
     <section class="tarjeta"><h2>Sobre la app</h2>
       <div class="linea"><span>Tienda</span><span class="importe">Doña Mencía</span></div>
@@ -228,7 +233,7 @@ function abrirFicha(id = null) {
 
 function guardarFicha() {
   const { datos, errores: deFormato } = leerFicha();
-  const revision = revisarProducto(datos, estado.productos, editando);
+  const revision = revisarProducto(datos, estado.productos, editando, estado.dias);
   const errores = { ...revision.errores, ...deFormato };
   pintarErrores(errores);
   if (Object.keys(errores).length) {
@@ -289,6 +294,16 @@ export function prepararMas() {
         avisar('Copia descargada.');
       }
     }
+    if (e.target.id === 'copia-deshacer') {
+      const ultima = copiasAnteriores()[0];
+      if (!confirm(`¿Volver a los datos que había antes de la última restauración (${ultima.dias.length} días)?\n\nLo que hay ahora se sustituye.`)) return;
+      const r = deshacerRestauracion();
+      if (r.error === 'danada') return alert('Esa copia de seguridad está dañada y no se puede usar.');
+      if (comprobarGuardado(r.ok)) {
+        pintarMenu();
+        avisar('Restauración deshecha.');
+      }
+    }
   });
 
   vista.addEventListener('input', (e) => {
@@ -309,10 +324,22 @@ export function prepararMas() {
     const copia = await leerCopia(archivo);
     if (copia.error) return alert(copia.error);
     const cuando = copia.fecha ? ` del ${new Date(copia.fecha).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}` : '';
+    const d = diferenciasCopia(estado, copia.datos);
+    const lista = (fechas) => (fechas.length > 6 ? `${fechas.slice(0, 6).map(fechaCorta).join(', ')} y ${fechas.length - 6} más` : fechas.map(fechaCorta).join(', '));
+    const perdida = [
+      d.perdidos.length ? `• Se PERDERÁN ${d.perdidos.length} días que no están en la copia${d.cerradosPerdidos.length ? ` (${d.cerradosPerdidos.length} con el cierre terminado)` : ''}: ${lista(d.perdidos)}.` : '',
+      d.distintos.length ? `• ${d.distintos.length} días cambiarán por lo que tiene la copia: ${lista(d.distintos)}.` : '',
+      d.productosPerdidos.length ? `• Se quitarán ${d.productosPerdidos.length} productos que no están en la copia.` : '',
+      d.copiaMasAntigua ? '• La copia es más antigua que lo último apuntado en este aparato.' : '',
+    ].filter(Boolean).join('\n');
     const texto = `Vas a sustituir TODOS los datos de este aparato por los de la copia${cuando} `
-      + `(${copia.datos.productos.length} productos, ${Object.keys(copia.datos.dias).length} días).\n\n¿Continuar?`;
+      + `(${copia.datos.productos.length} productos, ${Object.keys(copia.datos.dias).length} días).\n\n`
+      + (perdida ? `${perdida}\n\nLo de ahora se guarda en el aparato por si hay que deshacerlo.\n\n` : 'No se pierde ningún día.\n\n')
+      + '¿Continuar?';
     if (!confirm(texto)) return;
-    if (comprobarGuardado(restaurarCopia(copia.datos))) {
+    const r = restaurarCopia(copia.datos);
+    if (r.error === 'sin-copia') return alert('No se ha restaurado nada: no cabe la copia de seguridad de lo que hay ahora. Descarga antes una copia de lo actual.');
+    if (comprobarGuardado(r.ok)) {
       pintarMenu();
       avisar('Copia restaurada.');
     }

@@ -54,6 +54,8 @@ function textoErrorCambio(error, p, l) {
     'no-queda': 'Si no queda nada, no hace falta cambiar el precio.',
     'mas-que-inicio': `No puede quedar más de lo que había al empezar (${cantidad(p, l.inicio)}).`,
     'mismo-precio': 'Es el mismo precio que ya tenía.',
+    'hora-mal': 'La hora está mal escrita.',
+    'orden-mal': 'El orden tiene que ser un número del 1 al 99.',
   }[error];
 }
 
@@ -154,7 +156,7 @@ function bloqueCambios(p) {
   const u = porUnidad(p);
   const nombre = escapar(p.nombre);
   const lista = l.cambios.map((c, i) => `<li>
-      <span>${c.hora ? `<strong>${escapar(c.hora)}</strong> · ` : ''}quedaban <span class="importe">${cantidad(p, c.quedaban)}</span> → <span class="importe">${fmtEuros(c.pvp)}/${u}</span></span>
+      <span>${c.hora ? `<strong>${escapar(c.hora)}</strong>${c.orden != null ? ` (orden ${c.orden})` : ''} · ` : ''}quedaban <span class="importe">${cantidad(p, c.quedaban)}</span> → <span class="importe">${fmtEuros(c.pvp)}/${u}</span></span>
       <button type="button" class="btn secundario" data-quitar-cambio="${i}" aria-label="Quitar el cambio de precio${c.hora ? ` de las ${escapar(c.hora)}` : ''} de ${nombre}">Quitar</button>
     </li>`).join('');
   return `${l.cambios.length ? `<p class="fc-titulo">Cambios de precio</p><ul class="lista-cambios">${lista}</ul>` : ''}
@@ -171,6 +173,9 @@ function bloqueCambios(p) {
         </label>
         <label class="fg-campo">Hora
           <input type="time" data-cambio="hora">
+        </label>
+        <label class="fg-campo">Orden en ese minuto <small class="ayuda-campo">(solo si en ese mismo minuto hubo una retirada o merma: 1 = primero)</small>
+          <input type="text" class="num" inputmode="numeric" data-cambio="orden" placeholder="1" autocomplete="off" maxlength="2">
         </label>
       </div>
       <p class="error" role="alert" hidden></p>
@@ -223,7 +228,10 @@ function guardarCambio(form) {
   }
   if (tp && pvp == null) return mostrar('El precio está mal escrito. Escribe solo números, por ejemplo 9,90.');
 
-  const cambio = { quedaban, pvp, hora: leer('hora') || null };
+  const to = leer('orden');
+  const orden = to ? Number(to) : null;
+  if (to && !/^\d{1,2}$/.test(to)) return mostrar('El orden tiene que ser un número del 1 al 99.');
+  const cambio = { quedaban, pvp, hora: leer('hora') || null, orden };
   const revision = revisarCambio(l, cambio);
   if (revision.error) return mostrar(textoErrorCambio(revision.error, p, l));
   const raro = revision.avisos.find((a) => a.tipo === 'cambio-muy-grande');
@@ -364,7 +372,8 @@ function panelGenero() {
     <div class="cifras" id="dia-cifras"></div>
     <div id="dia-faltan"></div>
     <div class="acciones">
-      <button type="button" class="btn peligro" id="dia-borrar">Borrar este día</button>
+      <button type="button" class="btn peligro" id="dia-borrar"${cerrado ? ' disabled' : ''}>Borrar este día</button>
+      ${cerrado ? '<p class="ayuda">Un día con el cierre terminado no se puede borrar: primero hay que reabrir el cierre.</p>' : ''}
     </div>`;
 }
 
@@ -507,7 +516,7 @@ export function prepararDia() {
     if (id === 'dia-borrar') {
       if (!estado.dias[fecha]) return avisar('Este día no tiene nada apuntado.');
       if (!confirm(`¿Borrar todo lo apuntado el ${fechaCorta(fecha)}?\n\nNo se puede deshacer.`)) return;
-      borrarDia(estado.dias, fecha);
+      if (!borrarDia(estado.dias, fecha)) return avisar('Este día tiene el cierre terminado: reábrelo antes de borrarlo.');
       if (comprobarGuardado(guardar())) {
         pintarDia();
         avisar('Día borrado.');

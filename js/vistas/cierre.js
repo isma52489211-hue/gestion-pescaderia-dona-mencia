@@ -5,10 +5,10 @@
 import { $, ICONO, escapar, avisar, comprobarGuardado } from '../ui.js';
 import { estado, guardar } from '../datos/almacen.js';
 import { TIPOS } from '../nucleo/productos.js';
-import { tieneGenero } from '../nucleo/dia.js';
+import { tieneGenero, lineaGenero } from '../nucleo/dia.js';
 import {
   TIPOS_SALIDA, TIPOS_MOVIMIENTO, CAMPOS_CAJA, DENOMINACIONES,
-  ponerSobra, sobraDe, ponerSalida, quitarSalida, ponerMovimiento, quitarMovimiento,
+  ponerSobra, sobraDe, ponerSalida, quitarSalida, cambiarMomentoSalida, productosConOrdenDudoso, ponerMovimiento, quitarMovimiento,
   ponerCaja, ponerDesglose, totalDesglose, estadoCierre, terminarCierre, reabrirCierre,
 } from '../nucleo/cierre.js';
 import { aCentimos, aMilesimas, aUnidades, fmtEuros, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
@@ -34,6 +34,8 @@ const ERRORES = {
   'sin-importe': 'Escribe el importe.',
   'sin-concepto': 'Escribe en qué se ha gastado o para qué se saca. Así se sabe a dónde va cada euro.',
   cerrado: 'El cierre está terminado. Para cambiar algo, reábrelo.',
+  'hora-mal': 'La hora está mal escrita.',
+  'orden-mal': 'El orden tiene que ser un número del 1 al 99.',
 };
 
 // El congelado que había en la tienda ese día, en orden alfabético
@@ -70,13 +72,28 @@ function filaCongelado(p, fecha) {
   </div>`;
 }
 
+// Una salida de un producto con cambios de precio ese día: hace falta su hora (y su orden si coincide el minuto)
+const cambiosDe = (p, fecha) => (tieneGenero(estado.dias, p, fecha) ? lineaGenero(estado.dias, p, fecha).cambios : []);
+
 function listaSalidas(fecha) {
   const lista = (estado.dias[fecha]?.salidas || []).map((s, i) => ({ s, i, p: producto(s.producto) })).filter((x) => x.p);
   if (!lista.length) return '<p class="ayuda">Nada apuntado.</p>';
-  return `<ul class="lista-cambios">${lista.map(({ s, i, p }) => `<li>
-      <span><span class="etiqueta">${TIPOS_SALIDA[s.tipo]}</span> <strong>${escapar(p.nombre)}</strong> · <span class="importe">${cantidad(p, s.cantidad)}</span>${s.motivo || s.hora ? `<small> · ${[s.motivo && escapar(s.motivo), s.hora].filter(Boolean).join(' · ')}</small>` : ''}</span>
-      <button type="button" class="btn secundario" data-quitar-salida="${i}" aria-label="Quitar ${TIPOS_SALIDA[s.tipo].toLowerCase()} de ${escapar(p.nombre)}">Quitar</button>
-    </li>`).join('')}</ul>`;
+  const dudosos = new Set(productosConOrdenDudoso(estado.dias, estado.productos, fecha).map((p) => p.id));
+  return `<ul class="lista-cambios">${lista.map(({ s, i, p }) => {
+    const rebajas = cambiosDe(p, fecha);
+    const tipo = TIPOS_SALIDA[s.tipo].toLowerCase();
+    const momento = rebajas.length ? `<span class="fc-campos">
+        <label class="fg-campo">Hora <input type="time" data-salida-hora="${i}" value="${escapar(s.hora || '')}" aria-label="Hora de la ${tipo} de ${escapar(p.nombre)}"></label>
+        <label class="fg-campo">Orden <input type="text" class="num" inputmode="numeric" maxlength="2" data-salida-orden="${i}" value="${s.orden ?? ''}" placeholder="1" autocomplete="off" aria-label="Orden en ese minuto de la ${tipo} de ${escapar(p.nombre)}"></label>
+      </span>
+      <small>Cambios de precio de ${escapar(p.nombre)}: ${rebajas.map((c) => `${c.hora ? escapar(c.hora) : 'sin hora'}${c.orden != null ? ` (orden ${c.orden})` : ''} a ${fmtEuros(c.pvp)}`).join(' · ')}</small>
+      ${dudosos.has(p.id) ? `<small class="fc-estado mal">No se sabe si fue antes o después del cambio de precio: pon la hora${s.hora ? ' y el orden en ese minuto (1 = primero)' : ''}.</small>` : ''}` : '';
+    return `<li>
+      <span><span class="etiqueta">${TIPOS_SALIDA[s.tipo]}</span> <strong>${escapar(p.nombre)}</strong> · <span class="importe">${cantidad(p, s.cantidad)}</span>${s.motivo || s.hora ? `<small> · ${[s.motivo && escapar(s.motivo), s.hora && `${escapar(s.hora)}${s.orden != null ? ` (orden ${s.orden})` : ''}`].filter(Boolean).join(' · ')}</small>` : ''}
+      ${momento}</span>
+      <button type="button" class="btn secundario" data-quitar-salida="${i}" aria-label="Quitar ${tipo} de ${escapar(p.nombre)}">Quitar</button>
+    </li>`;
+  }).join('')}</ul>`;
 }
 
 function listaMovimientos(fecha) {
@@ -158,6 +175,13 @@ export function panelCierre(fecha) {
           <label>Motivo <small class="ayuda-campo">(si quieres)</small>
             <input type="text" data-salida="motivo" autocomplete="off" maxlength="80" placeholder="Ej.: para congelar">
           </label>
+          <label>Hora a la que salió
+            <input type="time" data-salida="hora" value="${hoy ? horaActual() : ''}">
+            <small class="ayuda-campo">Si ese día hubo un cambio de precio, hace falta para saber a qué precio se vendió lo demás.</small>
+          </label>
+          <label>Orden en ese minuto <small class="ayuda-campo">(solo si coincide con un cambio de precio: 1 = primero)</small>
+            <input type="text" class="num" inputmode="numeric" maxlength="2" data-salida="orden" placeholder="1" autocomplete="off">
+          </label>
         </div>
         <p class="error" role="alert" hidden></p>
         <button type="submit" class="btn secundario">Apuntar</button>
@@ -220,6 +244,7 @@ function textoFalta(f) {
   if (f.tipo === 'sin-contar') return `Falta lo que sobra de: ${f.productos.map(escapar).join(', ')}.`;
   if (f.tipo === 'sin-stock') return `Falta saber cuánto congelado hay de: ${f.productos.map(escapar).join(', ')}. Apúntalo en la sección Congelado.`;
   if (f.tipo === 'congelado-sin-contar') return `Falta contar el congelado: ${f.productos.map(escapar).join(', ')}.`;
+  if (f.tipo === 'orden-dudoso') return `Falta saber si las retiradas o mermas de ${f.productos.map(escapar).join(', ')} fueron antes o después del cambio de precio. Pon su hora (y el orden si coinciden en el mismo minuto) en «Retiradas y mermas».`;
   if (f.tipo === 'sin-precio') return `Falta el precio de venta de: ${f.productos.map(escapar).join(', ')}. Ponlo en el paso 1 (Género).`;
   const extra = f.campo === 'tarjeta' || f.campo === 'bizum' ? ' (si no hubo, pon 0)' : '';
   const nombre = CAMPOS_CAJA[f.campo];
@@ -401,6 +426,23 @@ export function prepararCierre(vista, fechaDe, alCambiar, repintar) {
   });
 
   vista.addEventListener('change', (e) => {
+    // Hora u orden de una retirada o merma ya apuntada (al salir de la casilla, para no perder el cursor)
+    const i = e.target.dataset.salidaHora ?? e.target.dataset.salidaOrden;
+    if (i != null) {
+      const fecha = fechaDe();
+      const lista = $('cierre-salidas');
+      const hora = lista.querySelector(`[data-salida-hora="${i}"]`).value || null;
+      const to = lista.querySelector(`[data-salida-orden="${i}"]`).value.trim();
+      if (to && !/^\d{1,2}$/.test(to)) return avisar(ERRORES['orden-mal']);
+      const r = cambiarMomentoSalida(estado.dias, fecha, +i, { hora, orden: to ? Number(to) : null });
+      if (r.error) return avisar(ERRORES[r.error] || 'No se ha podido cambiar.');
+      if (!guardado()) return;
+      lista.innerHTML = listaSalidas(fecha);
+      actualizarCierre(fecha);
+      alCambiar();
+      avisar('Hora guardada.');
+      return;
+    }
     // La unidad de la cantidad cambia con el producto
     if (e.target.dataset.salida === 'producto') {
       const p = producto(e.target.value);
@@ -427,11 +469,17 @@ export function prepararCierre(vista, fechaDe, alCambiar, repintar) {
       const texto = leer('cantidad');
       const valor = texto && p ? leerCantidad(p, texto) : null;
       if (texto && valor == null) return mostrar(p && porUnidades(p) ? 'Las unidades tienen que ser un número entero.' : 'La cantidad está mal escrita. Escribe, por ejemplo, 1,5.');
-      const r = ponerSalida(estado.dias, estado.productos, fecha, { producto: p?.id, tipo: leer('tipo'), cantidad: valor, motivo: leer('motivo'), hora });
+      const to = leer('orden');
+      if (to && !/^\d{1,2}$/.test(to)) return mostrar(ERRORES['orden-mal']);
+      const r = ponerSalida(estado.dias, estado.productos, fecha, {
+        producto: p?.id, tipo: leer('tipo'), cantidad: valor, motivo: leer('motivo'), hora: leer('hora') || null, orden: to ? Number(to) : null,
+      });
       if (r.error) return mostrar(ERRORES[r.error]);
       if (!guardado()) return;
       form.querySelector('[data-salida="cantidad"]').value = '';
       form.querySelector('[data-salida="motivo"]').value = '';
+      form.querySelector('[data-salida="orden"]').value = '';
+      form.querySelector('[data-salida="hora"]').value = hora || '';
       $('cierre-salidas').innerHTML = listaSalidas(fecha);
       avisar('Apuntado.');
     } else {
