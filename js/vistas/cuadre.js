@@ -134,6 +134,7 @@ export function panelCuadre(fecha) {
 
   if (!r.completo) {
     const motivos = [];
+    if (r.congeladoPendiente?.length) motivos.push(`Congelado pendiente: falta el recuento del día anterior (${[...new Set(r.congeladoPendiente.flatMap((x) => x.fechas))].join(', ')}) de ${r.congeladoPendiente.map((x) => escapar(x.nombre)).join(', ')}.`);
     if (r.sinContar.length) motivos.push(`Falta lo que sobra de: ${r.sinContar.map(escapar).join(', ')}.`);
     if (r.sinPrecio.length) motivos.push(`Falta el precio de venta de: ${r.sinPrecio.map(escapar).join(', ')}.`);
     if (r.ordenDudoso.length) motivos.push(`Falta saber si las retiradas o mermas de ${r.ordenDudoso.map(escapar).join(', ')} fueron antes o después del cambio de precio.`);

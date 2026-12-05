@@ -226,6 +226,9 @@ export function estadoCierre(dias, productos, fecha) {
   const lineasCong = congelados.map((p) => ({ p, l: lineaCongelado(dias, p, fecha) }));
   const congSinContar = lineasCong.filter(({ l }) => !l.contado).map(({ p }) => p.nombre);
   const congSinPrecio = lineasCong.filter(({ l }) => l.pvp == null).map(({ p }) => p.nombre);
+  // Un día anterior sin recuento de congelado: este día no puede firmar su congelado
+  const congPendiente = lineasCong.filter(({ l }) => l.pendientesAntes.length)
+    .map(({ p, l }) => ({ nombre: p.nombre, fechas: l.pendientesAntes }));
   const sinStock = sinStockDePartida(productos, fecha).map((p) => p.nombre);
   const ordenDudoso = productosConOrdenDudoso(dias, productos, fecha).map((p) => p.nombre);
   for (const { p, l } of lineasCong) {
@@ -239,6 +242,9 @@ export function estadoCierre(dias, productos, fecha) {
   if (ordenDudoso.length) faltan.push({ tipo: 'orden-dudoso', productos: ordenDudoso });
   if (sinContar.length) faltan.push({ tipo: 'sin-contar', productos: sinContar });
   if (congSinContar.length) faltan.push({ tipo: 'congelado-sin-contar', productos: congSinContar });
+  if (congPendiente.length) {
+    faltan.push({ tipo: 'congelado-dia-anterior', productos: congPendiente.map((x) => x.nombre), fechas: [...new Set(congPendiente.flatMap((x) => x.fechas))].sort() });
+  }
   for (const campo of faltaCaja) faltan.push({ tipo: 'caja', campo });
 
   return {
@@ -248,6 +254,7 @@ export function estadoCierre(dias, productos, fecha) {
     congeladosContados: congelados.length - congSinContar.length,
     sinContar,
     congSinContar,
+    congPendiente,
     sobraDeMas,
     faltaCaja,
     ordenDudoso,
@@ -336,7 +343,9 @@ export function cuadreDeUnDia(dias, productos, fecha, tolerancia = TOLERANCIA_IN
   for (const p of congelados) {
     const l = lineaCongelado(dias, p, fecha);
     porId[p.id] = p;
-    entrada.push({ id: p.id, nombre: p.nombre, inicio: l.habia, sobra: l.queda, salidas: l.salidas, mermaPct: 0, pvp: l.pvp, coste: l.coste });
+    // Con un día anterior pendiente de recuento no se sabe lo vendido: sin importe (como sin contar)
+    const atribuible = !l.pendientesAntes.length;
+    entrada.push({ id: p.id, nombre: p.nombre, inicio: l.habia, sobra: atribuible ? l.queda : null, salidas: l.salidas, mermaPct: 0, pvp: l.pvp, coste: l.coste });
   }
   const r = cuadreDelDia({ productos: entrada, caja: d.caja || {}, tolerancia });
 
@@ -354,6 +363,11 @@ export function cuadreDeUnDia(dias, productos, fecha, tolerancia = TOLERANCIA_IN
     reglaAnterior: reglaAnterior && !!entrada.find((e) => e.id === l.id)?.cambios?.length && salidasDe(dias, fecha, l.id) > 0,
   }));
   r.reglaAnterior = r.lineas.some((l) => l.reglaAnterior);
+  // Congelado que no se puede atribuir a este día porque un día anterior está pendiente de recuento
+  r.congeladoPendiente = congelados
+    .map((p) => ({ nombre: p.nombre, fechas: lineaCongelado(dias, p, fecha).pendientesAntes }))
+    .filter((x) => x.fechas.length);
+  if (r.congeladoPendiente.length) r.sinContar = r.sinContar.filter((n) => !r.congeladoPendiente.some((x) => x.nombre === n));
 
   // Retiradas y mermas: no son venta. Lo tirado (merma) es una pérdida: se valora a lo que costó.
   r.salidas = (d.salidas || [])

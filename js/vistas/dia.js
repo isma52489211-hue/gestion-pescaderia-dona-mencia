@@ -82,7 +82,8 @@ function pintarEstadoPasos() {
     document.querySelector(`.pasos [data-paso="${paso}"]`).classList.toggle('hecho', hecho);
   };
   poner(1, n ? `${n} ${n === 1 ? 'producto' : 'productos'}` : 'Pendiente', n > 0);
-  poner(2, e.cerrado ? `Terminado ${e.cerrado.hora}` : n ? `${e.contados + e.congeladosContados} de ${e.productos + e.congelados} contados` : 'Pendiente', !!e.cerrado);
+  const congPendiente = !e.cerrado && e.congelados > e.congeladosContados;
+  poner(2, e.cerrado ? `Terminado ${e.cerrado.hora}` : n ? `${e.contados + e.congeladosContados} de ${e.productos + e.congelados} contados` : congPendiente ? 'Falta congelado' : 'Pendiente', !!e.cerrado);
   const r = e.cerrado ? resultadoDelDia(fecha) : null;
   poner(3, e.cerrado ? textoResultado(r?.resultado) : 'Tras el cierre', !!r?.resultado);
 }

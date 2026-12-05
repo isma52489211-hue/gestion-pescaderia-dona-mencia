@@ -38,20 +38,49 @@ function quedaAlCerrar(c, habia, salidas) {
   return null;
 }
 
-// Stock al empezar un día, antes de lo que llegue. null = no se sabe (falta el stock de partida).
-export function inicioDelDia(dias, producto, fecha) {
+// El congelado se recuenta a diario. Un día apuntado (está en «dias») en el que había congelado y no
+// se contó queda PENDIENTE de recuento: no se sabe cuánto se vendió ese día, y por eso tampoco con
+// cuánto empezó el siguiente. Sus ventas no se pasan al día siguiente ni se reparten entre los dos.
+//
+// Recorre los días anteriores: { stock, pendientes }.
+//   stock       lo que habría al empezar el día si en los pendientes no se hubiera vendido nada
+//               (solo sirve de orientación para la reposición, nunca para el cuadre)
+//   pendientes  fechas anteriores sin recuento desde el último dato fiable (un recuento o un día
+//               cerrado con el stock fijado). Si hay alguna, el día no puede cuadrar su congelado.
+function recorrerAnteriores(dias, producto, fecha) {
   const partida = producto.stockPartida;
   if (!partida || fecha < partida.fecha) return null;
   let stock = partida.cantidad;
+  let pendientes = [];
   const anteriores = Object.keys(dias).filter((f) => f >= partida.fecha && f < fecha).sort();
   for (const f of anteriores) {
     const c = datosDia(dias, f, producto.id);
     const salidas = salidasDe(dias, f, producto.id);
-    const habia = habiaFijado(dias, f, producto.id) ?? stock + (c.llega || 0);
-    // Un día sin contar (la tienda no abrió) no vende nada: solo restan las retiradas y mermas
-    stock = quedaAlCerrar(c, habia, salidas) ?? Math.max(0, habia - salidas);
+    const fijado = habiaFijado(dias, f, producto.id);
+    if (fijado != null) pendientes = []; // un día cerrado con el stock fijado es un punto de partida fiable
+    const habia = fijado ?? stock + (c.llega || 0);
+    const queda = quedaAlCerrar(c, habia, salidas);
+    if (queda != null) {
+      stock = queda;
+      pendientes = [];
+    } else {
+      stock = Math.max(0, habia - salidas);
+      if (habia > 0) pendientes.push(f);
+    }
   }
-  return stock;
+  return { stock, pendientes };
+}
+
+// Stock al empezar un día, antes de lo que llegue. null = no se sabe (falta el stock de partida).
+// Con días anteriores pendientes de recuento es solo una estimación: ver diasPendientesAntes.
+export function inicioDelDia(dias, producto, fecha) {
+  return recorrerAnteriores(dias, producto, fecha)?.stock ?? null;
+}
+
+// Días anteriores pendientes de recuento que impiden saber con cuánto empezó este día
+export function diasPendientesAntes(dias, producto, fecha) {
+  if (habiaFijado(dias, fecha, producto.id) != null) return []; // cerrado y firmado: no se recalcula
+  return recorrerAnteriores(dias, producto, fecha)?.pendientes ?? [];
 }
 
 // Stock según el último recuento, contando lo que haya llegado hasta hoy
@@ -72,6 +101,9 @@ export function lineaCongelado(dias, producto, fecha) {
     queda,
     sinVenta: !!c.sinVenta,
     contado: queda != null,
+    // Días anteriores sin recuento: lo vendido hoy no se puede saber (no se usa el recuento de hoy
+    // para tapar el de otro día)
+    pendientesAntes: diasPendientesAntes(dias, producto, fecha),
     salidas,
     pvp: c.pvp ?? producto.pvp ?? null,
     coste: c.coste ?? producto.coste ?? null,

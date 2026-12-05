@@ -322,3 +322,80 @@ test('no se puede cambiar entre kilos y unidades un producto con días apuntados
   assert.ok(r.errores.unidad);
   assert.equal(revisarProducto({ ...boqueron, unidad: 'ud' }, [boqueron], boqueron.id, {}).errores.unidad, undefined);
 });
+
+// ---------- Congelado: un día sin recuento queda pendiente; sus ventas no pasan al siguiente ----------
+
+const { ponerLlegada, ponerSinVenta } = await import('../js/nucleo/congelado.js');
+const A = '2026-12-08';
+const B = '2026-12-09';
+
+// A: solo congelado (llegan 3; había 5). B: fresco y recuento de congelado (quedan 3) y 1 gamba cobrada.
+function congeladoSinContar() {
+  const g = { ...gamba, pvp: 900 };
+  const dias = {};
+  ponerStockPartida(g, A, 5000);
+  ponerLlegada(dias, g, A, 3000);
+  ponerDato(dias, boqueron, B, 'inicio', 1000);
+  ponerSobra(dias, boqueron, B, 1000);
+  ponerFondo(dias, B, 0);
+  ponerQueda(dias, g, B, 3000);
+  ponerCaja(dias, B, 'contado', 900); ponerCaja(dias, B, 'tarjeta', 0); ponerCaja(dias, B, 'bizum', 0);
+  return { dias, g, prods: [boqueron, g] };
+}
+
+test('congelado: día A sin recuento queda pendiente y no aparece como cerrado', () => {
+  const { dias, prods } = congeladoSinContar();
+  const e = estadoCierre(dias, prods, A);
+  assert.equal(e.cerrado, null);
+  assert.deepEqual(e.faltan.find((f) => f.tipo === 'congelado-sin-contar').productos, ['Gamba pelada']);
+});
+
+test('congelado: el día B no se queda las ventas de A (sin cuadre definitivo y sin poder firmar)', () => {
+  const { dias, prods, g } = congeladoSinContar();
+  const e = estadoCierre(dias, prods, B);
+  assert.deepEqual(e.faltan.find((f) => f.tipo === 'congelado-dia-anterior'), { tipo: 'congelado-dia-anterior', productos: ['Gamba pelada'], fechas: [A] });
+  assert.equal(terminarCierre(dias, prods, B, '13:40').error, 'faltan-datos');
+  const r = cuadreDeUnDia(dias, prods, B);
+  assert.equal(r.completo, false);
+  assert.equal(r.resultado, null);
+  assert.equal(r.lineas.find((l) => l.id === g.id).importe, null);
+  assert.deepEqual(r.congeladoPendiente, [{ nombre: 'Gamba pelada', fechas: [A] }]);
+  // Resumen: ninguno de los dos días cuenta como definitivo
+  const s = resumenPeriodo(dias, prods, A, B);
+  assert.deepEqual(s.dias, []);
+  assert.deepEqual(s.sinCerrar, [A, B]);
+  // La operativa de B sigue: se puede apuntar género y retiradas
+  assert.equal(ponerDato(dias, boqueron, B, 'inicio', 2000), true);
+  assert.deepEqual(ponerSalida(dias, prods, B, { producto: 'boqueron', tipo: 'merma', cantidad: 100 }), {});
+});
+
+test('congelado: un recuento explícito de 0 en A sí es un recuento', () => {
+  const { dias, prods, g } = congeladoSinContar();
+  ponerQueda(dias, g, A, 0);
+  assert.equal(estadoCierre(dias, prods, B).faltan.find((f) => f.tipo === 'congelado-dia-anterior'), undefined);
+  // B empieza con 0: quedan 3 en B no puede ser (sobra más de lo que había), pero el día ya no está bloqueado por A
+  assert.deepEqual(lineaCongelado(dias, g, B).pendientesAntes, []);
+});
+
+test('congelado: al contar A más tarde, cada día se queda sus ventas', () => {
+  const { dias, prods, g } = congeladoSinContar();
+  ponerQueda(dias, g, A, 4000); // A: había 8, quedan 4 → vendió 4
+  assert.deepEqual(terminarCierre(dias, prods, B, '13:40'), {});
+  const r = cuadreDeUnDia(dias, prods, B);
+  assert.equal(r.lineas.find((l) => l.id === g.id).vendido, 1000); // B: había 4, quedan 3 → 1
+  assert.equal(r.resultado.estado, 'cuadra');
+  assert.equal(r.resultado.diferencia, 0);
+});
+
+test('congelado: «No se ha vendido nada» en A también es un recuento', () => {
+  const { dias, prods, g } = congeladoSinContar();
+  ponerSinVenta(dias, g, A);
+  assert.deepEqual(lineaCongelado(dias, g, B).pendientesAntes, []);
+  assert.equal(lineaCongelado(dias, g, B).habia, 8000);
+});
+
+test('congelado: jornada normal con recuento diario no se bloquea', () => {
+  const { dias, g } = congeladoDosDias();
+  assert.deepEqual(lineaCongelado(dias, g, DIA).pendientesAntes, []);
+  assert.equal(estadoCierre(dias, [boqueron, g], DIA).listo, true);
+});

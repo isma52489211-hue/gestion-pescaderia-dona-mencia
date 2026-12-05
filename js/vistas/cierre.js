@@ -12,7 +12,7 @@ import {
   ponerCaja, ponerDesglose, totalDesglose, estadoCierre, terminarCierre, reabrirCierre,
 } from '../nucleo/cierre.js';
 import { aCentimos, aMilesimas, aUnidades, fmtEuros, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
-import { hoyISO, horaActual } from '../nucleo/fechas.js';
+import { hoyISO, horaActual, fechaCorta } from '../nucleo/fechas.js';
 import { congeladosDelDia, lineaCongelado, ponerQueda, ponerSinVenta, sinStockDePartida } from '../nucleo/congelado.js';
 
 const TIPOS_GENERO = ['fresco', 'gordo', 'marisco'];
@@ -118,6 +118,22 @@ function campoCaja(campo, caja, ayuda = '') {
 
 export function panelCierre(fecha) {
   const lista = traidos(fecha);
+  // Un día sin género fresco pero con congelado en la tienda: el congelado se cuenta igual, cada día.
+  // (Terminar el cierre de un día solo con congelado está por decidir: aquí solo se cuenta.)
+  const congDelDia = estado.dias[fecha] && !estado.dias[fecha].cerrado ? congelados(fecha) : [];
+  if (!lista.length && congDelDia.length) {
+    const faltan = congDelDia.filter((p) => !lineaCongelado(estado.dias, p, fecha).contado);
+    return `<div class="aviso">${faltan.length ? ICONO.reloj : ICONO.ok}
+      <div><strong>${faltan.length ? `Pendiente de recuento de congelado: ${faltan.map((p) => escapar(p.nombre)).join(', ')}` : 'Congelado contado'}</strong>
+      <p>Este día no tiene género fresco apuntado. Cuenta igualmente el congelado: si no, lo vendido hoy no se puede saber y el día siguiente no podrá cerrar su congelado.</p></div></div>
+    <fieldset class="sin-marco" id="cierre-form">
+    <section class="tarjeta">
+      <h2><span class="paso-num">1</span> Congelado</h2>
+      <p class="ayuda">Cuenta lo que queda de cada congelado. Si de alguno no se ha vendido nada, pulsa <strong>No se ha vendido nada</strong>. Una casilla vacía no cuenta como cero.</p>
+      <p class="progreso" id="cierre-progreso-cong" role="status"></p>${congDelDia.map((p) => filaCongelado(p, fecha)).join('')}
+    </section>
+    </fieldset>`;
+  }
   if (!lista.length) {
     return `<div class="resultado pendiente">${ICONO.reloj}
       <div><p class="grande">Primero, el género</p><p>Para hacer el cierre tiene que estar apuntado con qué género empezó el día.</p></div>
@@ -243,7 +259,8 @@ function textoFalta(f) {
   if (f.tipo === 'sin-genero') return 'No hay género apuntado este día.';
   if (f.tipo === 'sin-contar') return `Falta lo que sobra de: ${f.productos.map(escapar).join(', ')}.`;
   if (f.tipo === 'sin-stock') return `Falta saber cuánto congelado hay de: ${f.productos.map(escapar).join(', ')}. Apúntalo en la sección Congelado.`;
-  if (f.tipo === 'congelado-sin-contar') return `Falta contar el congelado: ${f.productos.map(escapar).join(', ')}.`;
+  if (f.tipo === 'congelado-sin-contar') return `Pendiente de recuento de congelado: ${f.productos.map(escapar).join(', ')}.`;
+  if (f.tipo === 'congelado-dia-anterior') return `No se puede cerrar el congelado de ${f.productos.map(escapar).join(', ')}: falta el recuento de congelado del ${f.fechas.map(fechaCorta).join(', ')}. Sin él no se sabe qué se vendió cada día. Cuéntalo en ese día (el género y las ventas de hoy se pueden seguir apuntando).`;
   if (f.tipo === 'orden-dudoso') return `Falta saber si las retiradas o mermas de ${f.productos.map(escapar).join(', ')} fueron antes o después del cambio de precio. Pon su hora (y el orden si coinciden en el mismo minuto) en «Retiradas y mermas».`;
   if (f.tipo === 'sin-precio') return `Falta el precio de venta de: ${f.productos.map(escapar).join(', ')}. Ponlo en el paso 1 (Género).`;
   const extra = f.campo === 'tarjeta' || f.campo === 'bizum' ? ' (si no hubo, pon 0)' : '';
