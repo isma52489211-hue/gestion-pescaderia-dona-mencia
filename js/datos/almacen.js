@@ -109,27 +109,44 @@ function claveNueva(prefijo = ANTERIOR) {
   return `${base}.${String(n).padStart(3, '0')}`;
 }
 
-// Sustituye los datos actuales por los de una copia ya revisada.
-// Antes, lo que había se guarda en una copia de seguridad nueva (sin tocar las anteriores).
-// Si esa copia no se puede guardar, no se restaura nada. Devuelve { ok, error? }.
+// Sustituye los datos actuales por los de una copia ya revisada (revisarCopia).
+// Pasos, y qué pasa si falla cada uno:
+//   1. Lo que hay se guarda en una copia de seguridad nueva. Si falla: no se ha cambiado nada.
+//   2. Los datos de la copia se escriben de una sola vez (una sola clave: el aparato la escribe
+//      entera o no la escribe). Si falla: lo guardado sigue siendo lo de antes, completo, y en
+//      pantalla se deja también lo de antes.
+//   3. Solo si todo ha ido bien, se quitan las copias de seguridad más antiguas (se guardan 5).
+//      Nunca se borra una copia para hacer hueco antes de saber que la restauración ha salido.
+// Devuelve { ok: true } o { ok: false, error, sinCambios: true } (los datos no se han cambiado).
 export function restaurarCopia(datos) {
-  if (cambiadoFuera) return { ok: false, error: 'otra-ventana' };
-  const claves = clavesAnteriores();
+  if (cambiadoFuera) return { ok: false, error: 'otra-ventana', sinCambios: true };
+  let texto;
   try {
-    localStorage.setItem(claveNueva(), JSON.stringify(estado));
+    texto = JSON.stringify(datos);
   } catch {
-    return { ok: false, error: 'sin-copia' };
+    return { ok: false, error: 'copia-mala', sinCambios: true };
   }
+  const claves = clavesAnteriores();
+  const nueva = claveNueva();
+  try {
+    localStorage.setItem(nueva, JSON.stringify(estado));
+  } catch {
+    return { ok: false, error: 'sin-copia', sinCambios: true };
+  }
+  try {
+    localStorage.setItem(CLAVE, texto);
+  } catch {
+    // Lo guardado no ha cambiado. La copia de seguridad recién hecha es igual a lo de ahora: sobra.
+    try { localStorage.removeItem(nueva); } catch { /* si no se puede quitar, es una copia más de lo mismo */ }
+    return { ok: false, error: 'sin-guardar', sinCambios: true };
+  }
+  for (const k of Object.keys(estado)) delete estado[k];
+  Object.assign(estado, JSON.parse(texto));
   // Solo las más recientes: se quitan las más antiguas (la nueva ya cuenta)
-  for (const k of claves.slice(0, Math.max(0, claves.length + 1 - MAXIMO_ANTERIORES))) localStorage.removeItem(k);
-  const antes = JSON.parse(JSON.stringify(estado));
-  for (const k of Object.keys(estado)) delete estado[k];
-  Object.assign(estado, datos);
-  if (guardar()) return { ok: true };
-  // No se ha podido guardar: en pantalla sigue lo de antes, que es lo que hay guardado
-  for (const k of Object.keys(estado)) delete estado[k];
-  Object.assign(estado, antes);
-  return { ok: false, error: 'sin-guardar' };
+  for (const k of claves.slice(0, Math.max(0, claves.length + 1 - MAXIMO_ANTERIORES))) {
+    try { localStorage.removeItem(k); } catch { /* se queda: mejor una copia de más */ }
+  }
+  return { ok: true };
 }
 
 // Vuelve a los datos de antes de la última restauración (si se repite, un paso más atrás).

@@ -345,7 +345,12 @@ export function prepararMas() {
       + '¿Continuar?';
     if (!confirm(texto)) return;
     const r = restaurarCopia(copia.datos);
-    if (r.error === 'sin-copia') return alert('No se ha restaurado nada: no cabe la copia de seguridad de lo que hay ahora. Descarga antes una copia de lo actual.');
+    if (!r.ok && r.sinCambios) {
+      const porque = r.error === 'otra-ventana'
+        ? ' La app está abierta en otra ventana con datos más nuevos: cierra las otras ventanas y recarga esta.'
+        : r.error === 'sin-copia' || r.error === 'sin-guardar' ? ' El aparato no ha podido guardar (puede que no quede espacio).' : '';
+      return alert(`No se pudo restaurar la copia. Tus datos no se han cambiado.${porque}`);
+    }
     if (comprobarGuardado(r.ok)) {
       pintarMenu();
       avisar('Copia restaurada.');
