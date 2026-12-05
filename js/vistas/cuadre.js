@@ -26,6 +26,7 @@ const AVISOS_LINEA = {
   'sobra-mas-que-inicio': 'Sobra más de lo que se trajo: revisa los kilos',
   'cambio-de-precio-incoherente': 'Un cambio de precio no encaja con lo que sobró: revisa los kilos que quedaban',
   'sin-precio': 'Falta el precio de venta',
+  'orden-dudoso': 'No se sabe si una retirada o merma fue antes o después del cambio de precio',
 };
 
 function bloqueResultado(r) {
@@ -79,6 +80,7 @@ function tarjetaProductos(r) {
         <small>${cuenta.join(' − ')} = vendido ${cantidad(l.unidad, l.vendido)}${merma}</small>
         ${l.vendido ? tramos : ''}
         ${avisos.map((a) => `<small class="en-ojo">⚠ ${a}</small>`).join('')}
+        ${l.reglaAnterior ? '<small class="en-ojo">⚠ Calculado con la regla anterior: las retiradas y mermas cuentan después del último cambio de precio</small>' : ''}
       </span>
       <span class="importe">${fmtEuros(l.importe)}</span>
     </div>`;
@@ -132,8 +134,10 @@ export function panelCuadre(fecha) {
 
   if (!r.completo) {
     const motivos = [];
+    if (r.congeladoPendiente?.length) motivos.push(`Congelado pendiente: falta el recuento del día anterior (${[...new Set(r.congeladoPendiente.flatMap((x) => x.fechas))].join(', ')}) de ${r.congeladoPendiente.map((x) => escapar(x.nombre)).join(', ')}.`);
     if (r.sinContar.length) motivos.push(`Falta lo que sobra de: ${r.sinContar.map(escapar).join(', ')}.`);
     if (r.sinPrecio.length) motivos.push(`Falta el precio de venta de: ${r.sinPrecio.map(escapar).join(', ')}.`);
+    if (r.ordenDudoso.length) motivos.push(`Falta saber si las retiradas o mermas de ${r.ordenDudoso.map(escapar).join(', ')} fueron antes o después del cambio de precio.`);
     if (!r.caja.contada) motivos.push('Falta el efectivo contado.');
     if (!r.lineas.length) motivos.push('No hay género apuntado.');
     return `<div class="resultado falta">${ICONO.alerta}
@@ -147,7 +151,11 @@ export function panelCuadre(fecha) {
     ['Diferencia', conSigno(r.resultado.diferencia)],
     ['Ganancia', r.gananciaCompleta ? fmtEuros(r.gananciaNeta ?? r.ganancia) : '—'],
   ];
-  return `${bloqueResultado(r)}
+  const avisoRegla = r.reglaAnterior ? `<div class="aviso">${ICONO.alerta}
+      <div><strong>Cierre firmado con la regla anterior</strong><p>Este día se cerró antes de que la app tuviera en cuenta si una retirada o merma fue antes o después de un cambio de precio. Se conservan las cifras tal como se firmaron: no se han recalculado. Si quieres revisarlo, reabre el cierre y pon la hora de cada retirada o merma.</p></div></div>` : '';
+  const avisoFirma = r.cambiadoDesdeCierre ? `<div class="aviso">${ICONO.alerta}
+      <div><strong>Las cifras ya no son las del cierre</strong><p>Al cerrar se firmó: debería haber ${fmtEuros(r.firma.teorico)} y cobrado ${fmtEuros(r.firma.cobrado)}. Algo ha cambiado después. Revisa el día.</p></div></div>` : '';
+  return `${avisoFirma}${avisoRegla}${bloqueResultado(r)}
     <div class="cifras">${cifras.map(([k, v]) => `<div class="cifra"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>
     ${tarjetaProductos(r)}
     ${tarjetaCaja(r)}

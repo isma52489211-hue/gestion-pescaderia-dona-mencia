@@ -6,42 +6,101 @@ import { importe } from './numeros.js';
 
 export const TOLERANCIA_INICIAL = { fijo: 300, porcentaje: 1 }; // 3 € o el 1 % de lo vendido, lo que sea mayor
 
+// ---------- Orden de las salidas respecto a los cambios de precio ----------
+// Cada retirada o merma y cada cambio de precio llevan su hora («10:00») y, si coinciden en el
+// mismo minuto, su orden dentro del minuto (1, 2, 3…; sin orden cuenta como 1). Igual que en Luque.
+
+export const ORDEN_MAXIMO = 99;
+export const horaValida = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(h ?? ''));
+export const ordenValido = (o) => Number.isInteger(o) && o >= 1 && o <= ORDEN_MAXIMO;
+
+// ¿Pasó «a» antes (-1) o después (1) que «b»? 0 = no se puede saber (falta la hora o coinciden hora y orden).
+export function compararMomento(a, b) {
+  if (!horaValida(a.hora) || !horaValida(b.hora)) return 0;
+  if (a.hora !== b.hora) return a.hora < b.hora ? -1 : 1;
+  const oa = a.orden ?? 1;
+  const ob = b.orden ?? 1;
+  return oa === ob ? 0 : oa < ob ? -1 : 1;
+}
+
+// Las salidas que no se sabe si fueron antes o después de algún cambio de precio.
+// Sin cambios de precio el orden da igual: nunca hay dudas.
+export function salidasDudosas(cambios = [], salidas = []) {
+  if (!cambios.length) return [];
+  return salidas.filter((s) => cambios.some((c) => compararMomento(s, c) === 0));
+}
+
 // Lo vendido de un producto en un día.
 //
 //   inicio   cantidad con la que empieza el día
 //   sobra    cantidad que queda al cerrar. null = todavía sin contar (¡no es lo mismo que 0!)
-//   salidas  retiradas y mermas: género que sale sin venderse
+//   salidas  retiradas y mermas: género que sale sin venderse.
+//            Lista [{ cantidad, hora, orden }]: cada una resta del tramo de precio en que ocurrió.
+//            Un número (forma antigua) = todas al final del día, después del último cambio de precio:
+//            es la regla con la que se cerraron los días antes de diciembre de 2026.
 //   mermaPct % que se pierde al limpiar (salmón, atún): se vende menos peso del que sale
 //   pvp      precio de venta al empezar el día
 //   coste    precio de compra, para la ganancia (null = no se sabe)
-//   cambios  cambios de precio durante el día: [{ quedaban, pvp }] en orden.
+//   cambios  cambios de precio durante el día: [{ quedaban, pvp, hora, orden }] en orden.
 //            «quedaban» es lo que había en el mostrador en el momento del cambio.
+//
+// Si hay cambios de precio y no se sabe el orden de alguna salida, no se da importe (null) y
+// se avisa con 'orden-dudoso': no se inventa.
 export function ventaProducto({ inicio, sobra = null, salidas = 0, mermaPct = 0, pvp = null, coste = null, cambios = [] }) {
   const avisos = [];
-  if (sobra == null) {
-    return { contado: false, vendido: null, neto: null, importe: null, costeVendido: null, tramos: [], avisos };
-  }
+  const sinImporte = (extra = {}) => ({ contado: false, vendido: null, neto: null, importe: null, costeVendido: null, tramos: [], avisos, ...extra });
+  if (sobra == null) return sinImporte();
 
-  let fin = sobra + salidas;
-  if (fin > inicio) {
-    avisos.push('sobra-mas-que-inicio');
-    fin = inicio;
-  }
+  const lista = Array.isArray(salidas) ? salidas : (salidas ? [{ cantidad: salidas, alFinal: true }] : []);
+  const totalSalidas = lista.reduce((s, x) => s + x.cantidad, 0);
 
-  // Puntos de control: inicio → cada cambio de precio → final. Nunca puede haber más que antes.
-  const puntos = [inicio];
-  const precios = [pvp];
-  for (const c of cambios) {
-    let q = c.quedaban;
-    const anterior = puntos[puntos.length - 1];
-    if (q > anterior || q < fin) {
-      avisos.push('cambio-de-precio-incoherente');
-      q = Math.min(anterior, Math.max(fin, q));
+  // En qué tramo de precio cae cada salida: tantos cambios como hubo antes de ella
+  const porTramo = new Array(cambios.length + 1).fill(0);
+  if (cambios.length) {
+    const dudosas = salidasDudosas(cambios, lista.filter((s) => !s.alFinal));
+    if (dudosas.length) {
+      avisos.push('orden-dudoso');
+      return sinImporte({ contado: true, ordenDudoso: true });
     }
-    puntos.push(q);
-    precios.push(c.pvp);
   }
-  puntos.push(fin);
+  for (const s of lista) {
+    const tramo = s.alFinal ? cambios.length : cambios.filter((c) => compararMomento(c, s) < 0).length;
+    porTramo[tramo] += s.cantidad;
+  }
+  const todasAlFinal = porTramo.slice(0, -1).every((x) => x === 0);
+
+  const precios = [pvp, ...cambios.map((c) => c.pvp)];
+  const cantidades = []; // lo vendido en cada tramo
+  if (todasAlFinal) {
+    // Todo lo que sale sin venderse, después del último cambio (o no hay cambios)
+    let fin = sobra + totalSalidas;
+    if (fin > inicio) {
+      avisos.push('sobra-mas-que-inicio');
+      fin = inicio;
+    }
+    // Puntos de control: inicio → cada cambio de precio → final. Nunca puede haber más que antes.
+    const puntos = [inicio];
+    for (const c of cambios) {
+      let q = c.quedaban;
+      const anterior = puntos[puntos.length - 1];
+      if (q > anterior || q < fin) {
+        avisos.push('cambio-de-precio-incoherente');
+        q = Math.min(anterior, Math.max(fin, q));
+      }
+      puntos.push(q);
+    }
+    puntos.push(fin);
+    for (let i = 0; i < precios.length; i++) cantidades.push(puntos[i] - puntos[i + 1]);
+  } else {
+    // Cada tramo: lo que había al empezarlo − lo que salió sin venderse en él − lo que había al acabarlo
+    if (sobra + totalSalidas > inicio) avisos.push('sobra-mas-que-inicio');
+    const puntos = [inicio, ...cambios.map((c) => c.quedaban), sobra];
+    for (let i = 0; i < precios.length; i++) {
+      const cantidad = puntos[i] - porTramo[i] - puntos[i + 1];
+      if (cantidad < 0) avisos.push('cambio-de-precio-incoherente');
+      cantidades.push(Math.max(0, cantidad));
+    }
+  }
 
   const factor = 1 - mermaPct / 100;
   const tramos = [];
@@ -49,7 +108,7 @@ export function ventaProducto({ inicio, sobra = null, salidas = 0, mermaPct = 0,
   let neto = 0;
   let total = 0;
   for (let i = 0; i < precios.length; i++) {
-    const cantidad = puntos[i] - puntos[i + 1];
+    const cantidad = cantidades[i];
     if (cantidad <= 0) continue;
     const cantidadNeta = Math.round(cantidad * factor);
     if (precios[i] == null) avisos.push('sin-precio');
@@ -103,7 +162,7 @@ export function cuadreDelDia({ productos = [], caja = {}, tolerancia = TOLERANCI
 
   const sinContar = lineas.filter((l) => !l.contado);
   const contadas = lineas.filter((l) => l.contado);
-  const teorico = contadas.reduce((s, l) => s + l.importe, 0);
+  const teorico = contadas.reduce((s, l) => s + (l.importe ?? 0), 0);
   const cobro = cobradoEnCaja(caja);
 
   // La ganancia solo es fiable si se sabe el coste de todo lo vendido
@@ -113,13 +172,17 @@ export function cuadreDelDia({ productos = [], caja = {}, tolerancia = TOLERANCI
   // Sin precio, lo vendido contaría como 0 € y el cuadre saldría mal
   const sinPrecio = contadas.filter((l) => l.avisos.includes('sin-precio'));
 
-  // El cuadre solo se da por bueno si no queda nada sin contar ni sin precio
-  const completo = sinContar.length === 0 && sinPrecio.length === 0 && cobro.contada && lineas.length > 0;
+  // Sin saber si una retirada o merma fue antes o después de una rebaja, la línea no tiene importe
+  const ordenDudoso = contadas.filter((l) => l.ordenDudoso);
+
+  // El cuadre solo se da por bueno si no queda nada sin contar, sin precio ni con el orden dudoso
+  const completo = sinContar.length === 0 && sinPrecio.length === 0 && ordenDudoso.length === 0 && cobro.contada && lineas.length > 0;
 
   return {
     lineas,
     sinContar: sinContar.map((l) => l.nombre),
     sinPrecio: sinPrecio.map((l) => l.nombre),
+    ordenDudoso: ordenDudoso.map((l) => l.nombre),
     teorico,
     caja: cobro,
     ganancia,

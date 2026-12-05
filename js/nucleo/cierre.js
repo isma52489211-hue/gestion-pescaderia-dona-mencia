@@ -7,10 +7,16 @@
 // Cantidades en milésimas y dinero en céntimos. «Sin dato» (null) no es lo mismo que 0:
 // un producto del que no sobra nada se apunta como 0 a propósito, nunca se da por hecho.
 
-import { diaVacio, sinDatos, tieneGenero, lineaGenero, fijarMermas } from './dia.js';
-import { cuadreDelDia, TOLERANCIA_INICIAL } from './cuadre.js';
+import { diaVacio, sinDatos, tieneGenero, lineaGenero, fijarMermas, fijarPreciosGenero } from './dia.js';
+import { cuadreDelDia, TOLERANCIA_INICIAL, horaValida, ordenValido, salidasDudosas } from './cuadre.js';
 import { importe } from './numeros.js';
-import { salidasDe, congeladosDelDia, lineaCongelado, sinStockDePartida, fijarPreciosCongelado } from './congelado.js';
+import {
+  salidasDe, congeladosDelDia, lineaCongelado, sinStockDePartida, fijarPreciosCongelado, fijarStockCongelado, soltarStockCongelado,
+} from './congelado.js';
+
+// Regla de cálculo con la que se cierra a partir de ahora: cada retirada o merma en su tramo de precio.
+// Los días cerrados antes (sin «regla») se siguen calculando como se firmaron.
+export const REGLA_ACTUAL = 2;
 
 // ¿Se puede apuntar algo de este producto ese día? Fresco con género, o congelado con algo en la tienda.
 const enElDia = (dias, productos, p, fecha) => tieneGenero(dias, p, fecha)
@@ -60,13 +66,18 @@ export const sobraDe = (dias, producto, fecha) => dias[fecha]?.genero?.[producto
 // ---------- Retiradas y mermas ----------
 // Retirada: género que se aparta sin venderlo (para congelar, para otra tienda, para casa…).
 // Merma: género que se tira. Las dos se restan de lo vendido.
+// Hora y orden: si ese día hay un cambio de precio, hace falta saber si salió antes o después.
+// La hora es la de cuando salió (se puede apuntar más tarde); el orden (1–99) solo hace falta
+// si coincide en el mismo minuto que un cambio de precio.
 
-export function revisarSalida(dias, productos, fecha, { producto, tipo, cantidad }) {
+export function revisarSalida(dias, productos, fecha, { producto, tipo, cantidad, hora = null, orden = null }) {
   if (estaCerrado(dias, fecha)) return { error: 'cerrado' };
   const p = productos.find((x) => x.id === producto);
   if (!p || !enElDia(dias, productos, p, fecha)) return { error: 'sin-producto' };
   if (!TIPOS_SALIDA[tipo]) return { error: 'sin-tipo' };
   if (cantidad == null || cantidad <= 0) return { error: 'sin-cantidad' };
+  if (hora != null && hora !== '' && !horaValida(hora)) return { error: 'hora-mal' };
+  if (orden != null && !ordenValido(orden)) return { error: 'orden-mal' };
   return {};
 }
 
@@ -77,8 +88,32 @@ export function ponerSalida(dias, productos, fecha, salida) {
   const motivo = String(salida.motivo ?? '').trim();
   if (motivo) nueva.motivo = motivo;
   if (salida.hora) nueva.hora = salida.hora;
+  if (salida.orden != null) nueva.orden = salida.orden;
   (dia(dias, fecha).salidas ||= []).push(nueva);
   return {};
+}
+
+// Corrige la hora y el orden de una salida ya apuntada
+export function cambiarMomentoSalida(dias, fecha, indice, { hora = null, orden = null }) {
+  if (estaCerrado(dias, fecha)) return { error: 'cerrado' };
+  const s = dias[fecha]?.salidas?.[indice];
+  if (!s) return { error: 'sin-salida' };
+  if (hora != null && hora !== '' && !horaValida(hora)) return { error: 'hora-mal' };
+  if (orden != null && !ordenValido(orden)) return { error: 'orden-mal' };
+  if (hora) s.hora = hora; else delete s.hora;
+  if (orden != null) s.orden = orden; else delete s.orden;
+  return {};
+}
+
+// Las salidas de un producto ese día, con su hora y orden, para el cuadre
+export const salidasConMomento = (dias, fecha, id) => (dias[fecha]?.salidas || [])
+  .filter((s) => s.producto === id)
+  .map((s) => ({ cantidad: s.cantidad, hora: s.hora ?? null, orden: s.orden ?? null }));
+
+// Productos del día con alguna retirada o merma que no se sabe si fue antes o después de un cambio de precio
+export function productosConOrdenDudoso(dias, productos, fecha) {
+  return productos.filter((p) => tieneGenero(dias, p, fecha)
+    && salidasDudosas(lineaGenero(dias, p, fecha).cambios, salidasConMomento(dias, fecha, p.id)).length > 0);
 }
 
 export function quitarSalida(dias, fecha, indice) {
@@ -191,17 +226,31 @@ export function estadoCierre(dias, productos, fecha) {
   const lineasCong = congelados.map((p) => ({ p, l: lineaCongelado(dias, p, fecha) }));
   const congSinContar = lineasCong.filter(({ l }) => !l.contado).map(({ p }) => p.nombre);
   const congSinPrecio = lineasCong.filter(({ l }) => l.pvp == null).map(({ p }) => p.nombre);
+  // Un día anterior sin recuento de congelado: este día no puede firmar su congelado
+  const congPendiente = lineasCong.filter(({ l }) => l.pendientesAntes.length)
+    .map(({ p, l }) => ({ nombre: p.nombre, fechas: l.pendientesAntes }));
   const sinStock = sinStockDePartida(productos, fecha).map((p) => p.nombre);
+  const ordenDudoso = productosConOrdenDudoso(dias, productos, fecha).map((p) => p.nombre);
   for (const { p, l } of lineasCong) {
     if (l.queda != null && l.queda + l.salidas > l.habia) sobraDeMas.push(p.nombre);
   }
 
   const faltan = [];
-  if (!conGenero.length) faltan.push({ tipo: 'sin-genero' });
+  // Un día sin género fresco se puede cerrar si hubo actividad real de congelado (llegada, recuento,
+  // «no se ha vendido nada» o una retirada o merma de congelado). Un día vacío, no.
+  const actividadCongelado = Object.keys(d.congelado || {}).some((id) => {
+    const c = d.congelado[id];
+    return c.llega != null || c.queda != null || c.sinVenta;
+  }) || (d.salidas || []).some((s) => congelados.some((p) => p.id === s.producto));
+  if (!conGenero.length && !(congelados.length && actividadCongelado)) faltan.push({ tipo: 'sin-genero' });
   if (sinPrecio.length || congSinPrecio.length) faltan.push({ tipo: 'sin-precio', productos: [...sinPrecio, ...congSinPrecio] });
   if (sinStock.length) faltan.push({ tipo: 'sin-stock', productos: sinStock });
+  if (ordenDudoso.length) faltan.push({ tipo: 'orden-dudoso', productos: ordenDudoso });
   if (sinContar.length) faltan.push({ tipo: 'sin-contar', productos: sinContar });
   if (congSinContar.length) faltan.push({ tipo: 'congelado-sin-contar', productos: congSinContar });
+  if (congPendiente.length) {
+    faltan.push({ tipo: 'congelado-dia-anterior', productos: congPendiente.map((x) => x.nombre), fechas: [...new Set(congPendiente.flatMap((x) => x.fechas))].sort() });
+  }
   for (const campo of faltaCaja) faltan.push({ tipo: 'caja', campo });
 
   return {
@@ -211,28 +260,62 @@ export function estadoCierre(dias, productos, fecha) {
     congeladosContados: congelados.length - congSinContar.length,
     sinContar,
     congSinContar,
+    congPendiente,
     sobraDeMas,
     faltaCaja,
+    ordenDudoso,
     faltan,
     listo: !faltan.length,
     cerrado: d.cerrado || null,
   };
 }
 
+// Deja fijado todo lo que el cuadre de un día cerrado toma de fuera del día (catálogo, días anteriores):
+// precio y coste del género, merma de limpieza, precio, coste y stock del congelado.
+// Solo rellena lo que falta: lo ya guardado no se toca.
+function fijarDia(dias, productos, fecha) {
+  fijarPreciosGenero(dias, productos, fecha);
+  fijarPreciosCongelado(dias, productos, fecha);
+  fijarMermas(dias, productos, fecha);
+  fijarStockCongelado(dias, productos, fecha);
+}
+
 // Termina el cierre: a partir de aquí no se puede cambiar nada del día sin reabrirlo.
-export function terminarCierre(dias, productos, fecha, hora) {
+// Se guardan la regla de cálculo y la firma (las cifras del cuadre en ese momento).
+export function terminarCierre(dias, productos, fecha, hora, tolerancia = TOLERANCIA_INICIAL) {
   if (estaCerrado(dias, fecha)) return { error: 'cerrado' };
   const e = estadoCierre(dias, productos, fecha);
   if (!e.listo) return { error: 'faltan-datos', faltan: e.faltan };
-  fijarPreciosCongelado(dias, productos, fecha);
-  fijarMermas(dias, productos, fecha);
-  dias[fecha].cerrado = { hora };
+  fijarDia(dias, productos, fecha);
+  dias[fecha].cerrado = { hora, regla: REGLA_ACTUAL, stockFijo: true };
+  const r = cuadreDeUnDia(dias, productos, fecha, tolerancia);
+  dias[fecha].cerrado.firma = {
+    teorico: r.teorico,
+    cobrado: r.caja.cobrado,
+    diferencia: r.resultado?.diferencia ?? null,
+    estado: r.resultado?.estado ?? null,
+    ganancia: r.gananciaCompleta ? r.ganancia : null,
+  };
   return {};
+}
+
+// Días cerrados con versiones anteriores de la app: se les fija lo que se ve ahora (precio, coste,
+// merma, stock del congelado) para que dejen de moverse. No se les cambia la regla ni se inventa nada:
+// si el catálogo ya cambió, lo de entonces no se puede saber.
+export function completarCierres(datos) {
+  for (const fecha of Object.keys(datos.dias).sort()) {
+    const d = datos.dias[fecha];
+    if (!d?.cerrado) continue;
+    fijarDia(datos.dias, datos.productos, fecha);
+    d.cerrado.stockFijo = true;
+  }
+  return datos;
 }
 
 export function reabrirCierre(dias, fecha) {
   if (!estaCerrado(dias, fecha)) return false;
   delete dias[fecha].cerrado;
+  soltarStockCongelado(dias, fecha);
   limpiar(dias, fecha);
   return true;
 }
@@ -243,6 +326,8 @@ export function reabrirCierre(dias, fecha) {
 
 export function cuadreDeUnDia(dias, productos, fecha, tolerancia = TOLERANCIA_INICIAL) {
   const d = dias[fecha] || diaVacio();
+  // Cerrado con la regla anterior: todas las salidas al final del día, como se firmó
+  const reglaAnterior = !!d.cerrado && !d.cerrado.regla;
   const conGenero = productos.filter((p) => tieneGenero(dias, p, fecha));
   const porId = Object.fromEntries(conGenero.map((p) => [p.id, p]));
 
@@ -253,7 +338,7 @@ export function cuadreDeUnDia(dias, productos, fecha, tolerancia = TOLERANCIA_IN
       nombre: p.nombre,
       inicio: l.inicio,
       sobra: d.genero[p.id].sobra ?? null,
-      salidas: salidasDe(dias, fecha, p.id),
+      salidas: reglaAnterior ? salidasDe(dias, fecha, p.id) : salidasConMomento(dias, fecha, p.id),
       mermaPct: l.mermaPct,
       pvp: l.pvp,
       coste: l.coste,
@@ -264,7 +349,9 @@ export function cuadreDeUnDia(dias, productos, fecha, tolerancia = TOLERANCIA_IN
   for (const p of congelados) {
     const l = lineaCongelado(dias, p, fecha);
     porId[p.id] = p;
-    entrada.push({ id: p.id, nombre: p.nombre, inicio: l.habia, sobra: l.queda, salidas: l.salidas, mermaPct: 0, pvp: l.pvp, coste: l.coste });
+    // Con un día anterior pendiente de recuento no se sabe lo vendido: sin importe (como sin contar)
+    const atribuible = !l.pendientesAntes.length;
+    entrada.push({ id: p.id, nombre: p.nombre, inicio: l.habia, sobra: atribuible ? l.queda : null, salidas: l.salidas, mermaPct: 0, pvp: l.pvp, coste: l.coste });
   }
   const r = cuadreDelDia({ productos: entrada, caja: d.caja || {}, tolerancia });
 
@@ -278,7 +365,15 @@ export function cuadreDeUnDia(dias, productos, fecha, tolerancia = TOLERANCIA_IN
     mermaPct: mermaDe[l.id],
     sobra: sobras[l.id] ?? null,
     salidas: salidasDe(dias, fecha, l.id),
+    // Con la regla anterior, solo cambia algo si hubo cambios de precio y salidas
+    reglaAnterior: reglaAnterior && !!entrada.find((e) => e.id === l.id)?.cambios?.length && salidasDe(dias, fecha, l.id) > 0,
   }));
+  r.reglaAnterior = r.lineas.some((l) => l.reglaAnterior);
+  // Congelado que no se puede atribuir a este día porque un día anterior está pendiente de recuento
+  r.congeladoPendiente = congelados
+    .map((p) => ({ nombre: p.nombre, fechas: lineaCongelado(dias, p, fecha).pendientesAntes }))
+    .filter((x) => x.fechas.length);
+  if (r.congeladoPendiente.length) r.sinContar = r.sinContar.filter((n) => !r.congeladoPendiente.some((x) => x.nombre === n));
 
   // Retiradas y mermas: no son venta. Lo tirado (merma) es una pérdida: se valora a lo que costó.
   r.salidas = (d.salidas || [])
@@ -300,5 +395,9 @@ export function cuadreDeUnDia(dias, productos, fecha, tolerancia = TOLERANCIA_IN
   r.bizum = d.caja?.bizum ?? null;
   r.movimientos = d.caja?.movimientos || [];
   r.cerrado = d.cerrado || null;
+  // Si las cifras ya no son las firmadas al cerrar, se dice (no debería pasar)
+  const f = d.cerrado?.firma;
+  r.firma = f || null;
+  r.cambiadoDesdeCierre = !!f && (f.teorico !== r.teorico || f.cobrado !== r.caja.cobrado);
   return r;
 }

@@ -5,9 +5,9 @@ import { estado, guardar } from '../datos/almacen.js';
 import { TIPOS, normalizar } from '../nucleo/productos.js';
 import {
   lineaGenero, tieneGenero, ponerDato, ponerFondo, avisosLinea, ventaPosible, resumenGenero, esHabitual, borrarDia,
-  precioActual, revisarCambio, ponerCambio, quitarCambio,
+  precioActual, revisarCambio, ponerCambio, quitarCambio, cambiarMomentoCambio,
 } from '../nucleo/dia.js';
-import { aCentimos, aMilesimas, aUnidades, fmtEuros, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
+import { aCentimos, textoErrorImporte, aMilesimas, aUnidades, fmtEuros, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
 import { hoyISO, sumarDias, esFecha, fechaLarga, fechaCorta, abreEseDia } from '../nucleo/fechas.js';
 import { estadoCierre } from '../nucleo/cierre.js';
 import { esCongelado, lineaCongelado, ponerLlegada } from '../nucleo/congelado.js';
@@ -54,6 +54,8 @@ function textoErrorCambio(error, p, l) {
     'no-queda': 'Si no queda nada, no hace falta cambiar el precio.',
     'mas-que-inicio': `No puede quedar más de lo que había al empezar (${cantidad(p, l.inicio)}).`,
     'mismo-precio': 'Es el mismo precio que ya tenía.',
+    'hora-mal': 'La hora está mal escrita.',
+    'orden-mal': 'El orden tiene que ser un número del 1 al 99.',
   }[error];
 }
 
@@ -80,7 +82,8 @@ function pintarEstadoPasos() {
     document.querySelector(`.pasos [data-paso="${paso}"]`).classList.toggle('hecho', hecho);
   };
   poner(1, n ? `${n} ${n === 1 ? 'producto' : 'productos'}` : 'Pendiente', n > 0);
-  poner(2, e.cerrado ? `Terminado ${e.cerrado.hora}` : n ? `${e.contados + e.congeladosContados} de ${e.productos + e.congelados} contados` : 'Pendiente', !!e.cerrado);
+  const congPendiente = !e.cerrado && e.congelados > e.congeladosContados;
+  poner(2, e.cerrado ? `Terminado ${e.cerrado.hora}` : n ? `${e.contados + e.congeladosContados} de ${e.productos + e.congelados} contados` : congPendiente ? 'Falta congelado' : 'Pendiente', !!e.cerrado);
   const r = e.cerrado ? resultadoDelDia(fecha) : null;
   poner(3, e.cerrado ? textoResultado(r?.resultado) : 'Tras el cierre', !!r?.resultado);
 }
@@ -127,7 +130,9 @@ function actualizarFila(fila) {
   const avisos = avisosLinea(estado.dias, p, fecha);
   if (mal) {
     nota.className = 'fg-nota mal';
-    nota.textContent = 'Hay un número mal escrito: ese dato no se ha guardado. Escribe solo números, por ejemplo 12,90.';
+    nota.textContent = mal.dataset.campo && mal.dataset.campo !== 'inicio'
+      ? `${textoErrorImporte(mal.value)} Ese dato no se ha guardado.`
+      : 'Hay un número mal escrito: ese dato no se ha guardado. Escribe solo números, por ejemplo 12,90.';
   } else if (avisos.length) {
     nota.className = 'fg-nota ojo';
     nota.textContent = avisos.map(textoAviso).join(' · ');
@@ -154,7 +159,11 @@ function bloqueCambios(p) {
   const u = porUnidad(p);
   const nombre = escapar(p.nombre);
   const lista = l.cambios.map((c, i) => `<li>
-      <span>${c.hora ? `<strong>${escapar(c.hora)}</strong> · ` : ''}quedaban <span class="importe">${cantidad(p, c.quedaban)}</span> → <span class="importe">${fmtEuros(c.pvp)}/${u}</span></span>
+      <span>${c.hora ? `<strong>${escapar(c.hora)}</strong>${c.orden != null ? ` (orden ${c.orden})` : ''} · ` : ''}quedaban <span class="importe">${cantidad(p, c.quedaban)}</span> → <span class="importe">${fmtEuros(c.pvp)}/${u}</span>
+        <span class="fc-campos">
+          <label class="fg-campo">Hora <input type="time" data-cambio-hora="${i}" value="${escapar(c.hora || '')}" aria-label="Hora del cambio a ${fmtEuros(c.pvp)} de ${nombre}"></label>
+          <label class="fg-campo">Orden <input type="text" class="num" inputmode="numeric" maxlength="2" data-cambio-orden="${i}" value="${c.orden ?? ''}" placeholder="1" autocomplete="off" aria-label="Orden en ese minuto del cambio a ${fmtEuros(c.pvp)} de ${nombre}"></label>
+        </span></span>
       <button type="button" class="btn secundario" data-quitar-cambio="${i}" aria-label="Quitar el cambio de precio${c.hora ? ` de las ${escapar(c.hora)}` : ''} de ${nombre}">Quitar</button>
     </li>`).join('');
   return `${l.cambios.length ? `<p class="fc-titulo">Cambios de precio</p><ul class="lista-cambios">${lista}</ul>` : ''}
@@ -171,6 +180,9 @@ function bloqueCambios(p) {
         </label>
         <label class="fg-campo">Hora
           <input type="time" data-cambio="hora">
+        </label>
+        <label class="fg-campo">Orden en ese minuto <small class="ayuda-campo">(solo si en ese mismo minuto hubo una retirada o merma: 1 = primero)</small>
+          <input type="text" class="num" inputmode="numeric" data-cambio="orden" placeholder="1" autocomplete="off" maxlength="2">
         </label>
       </div>
       <p class="error" role="alert" hidden></p>
@@ -221,9 +233,12 @@ function guardarCambio(form) {
   if (tq && quedaban == null) {
     return mostrar(porUnidades(p) ? 'Las unidades tienen que ser un número entero, por ejemplo 12.' : 'Los kilos están mal escritos. Escribe solo números, por ejemplo 4,5.');
   }
-  if (tp && pvp == null) return mostrar('El precio está mal escrito. Escribe solo números, por ejemplo 9,90.');
+  if (tp && pvp == null) return mostrar(textoErrorImporte(tp));
 
-  const cambio = { quedaban, pvp, hora: leer('hora') || null };
+  const to = leer('orden');
+  const orden = to ? Number(to) : null;
+  if (to && !/^\d{1,2}$/.test(to)) return mostrar('El orden tiene que ser un número del 1 al 99.');
+  const cambio = { quedaban, pvp, hora: leer('hora') || null, orden };
   const revision = revisarCambio(l, cambio);
   if (revision.error) return mostrar(textoErrorCambio(revision.error, p, l));
   const raro = revision.avisos.find((a) => a.tipo === 'cambio-muy-grande');
@@ -364,7 +379,8 @@ function panelGenero() {
     <div class="cifras" id="dia-cifras"></div>
     <div id="dia-faltan"></div>
     <div class="acciones">
-      <button type="button" class="btn peligro" id="dia-borrar">Borrar este día</button>
+      <button type="button" class="btn peligro" id="dia-borrar"${cerrado ? ' disabled' : ''}>Borrar este día</button>
+      ${cerrado ? '<p class="ayuda">Un día con el cierre terminado no se puede borrar: primero hay que reabrir el cierre.</p>' : ''}
     </div>`;
 }
 
@@ -419,8 +435,23 @@ function pintarPanel() {
   pintarCifras();
 }
 
+// Una casilla mal escrita no se ha guardado (se queda el último valor bueno). Al repintar se perdería
+// el aviso y se vería ese valor como bueno: no se cambia de paso ni de día hasta corregirla.
+function hayMalEscrita() {
+  const mal = document.querySelector('#vista-dia [aria-invalid="true"]');
+  if (!mal) return false;
+  avisar('Hay una casilla mal escrita: corrígela o vacíala antes de seguir.');
+  mal.focus();
+  return true;
+}
+
 function cambiarFecha(f) {
   if (!esFecha(f)) return;
+  if (hayMalEscrita()) {
+    const campo = $('dia-fecha');
+    if (campo) campo.value = fecha;
+    return;
+  }
   fecha = f;
   paso = 1;
   pintarDia();
@@ -461,6 +492,7 @@ export function prepararDia() {
 
     const boton = e.target.closest('.pasos button, [data-paso-ir]');
     if (boton) {
+      if (hayMalEscrita()) return;
       paso = +(boton.dataset.paso || boton.dataset.pasoIr);
       pintarPanel();
       window.scrollTo(0, 0);
@@ -507,7 +539,7 @@ export function prepararDia() {
     if (id === 'dia-borrar') {
       if (!estado.dias[fecha]) return avisar('Este día no tiene nada apuntado.');
       if (!confirm(`¿Borrar todo lo apuntado el ${fechaCorta(fecha)}?\n\nNo se puede deshacer.`)) return;
-      borrarDia(estado.dias, fecha);
+      if (!borrarDia(estado.dias, fecha)) return avisar('Este día tiene el cierre terminado: reábrelo antes de borrarlo.');
       if (comprobarGuardado(guardar())) {
         pintarDia();
         avisar('Día borrado.');
@@ -535,7 +567,12 @@ export function prepararDia() {
       const valor = texto ? aCentimos(texto) : null;
       const mal = !!texto && valor == null;
       $('e-fondo').hidden = !mal;
-      if (mal) return;
+      if (mal) $('e-fondo').textContent = textoErrorImporte(texto);
+      if (mal) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
+      if (mal) {
+        if (paso === 2) actualizarCierre(fecha);
+        return;
+      }
       ponerFondo(estado.dias, fecha, valor);
       comprobarGuardado(guardar());
       if (paso === 2) actualizarCierre(fecha);
@@ -582,6 +619,21 @@ export function prepararDia() {
   vista.addEventListener('change', (e) => {
     const i = e.target;
     if (i.id === 'dia-fecha') return cambiarFecha(i.value);
+    // Hora u orden de un cambio de precio ya apuntado (por ejemplo, de un día pasado que no la tenía)
+    const n = i.dataset.cambioHora ?? i.dataset.cambioOrden;
+    if (n != null) {
+      const fila = i.closest('.fila-genero');
+      const p = producto(fila.dataset.id);
+      const hora = fila.querySelector(`[data-cambio-hora="${n}"]`).value || null;
+      const to = fila.querySelector(`[data-cambio-orden="${n}"]`).value.trim();
+      if (to && !/^\d{1,2}$/.test(to)) return avisar('El orden tiene que ser un número del 1 al 99.');
+      const r = cambiarMomentoCambio(estado.dias, p, fecha, +n, { hora, orden: to ? Number(to) : null });
+      if (r.error) return avisar(textoErrorCambio(r.error, p, lineaGenero(estado.dias, p, fecha)) || 'No se ha podido cambiar.');
+      if (!comprobarGuardado(guardar())) return;
+      repintarCambios(fila);
+      avisar('Hora del cambio guardada.');
+      return;
+    }
     if (!i.dataset.campo || i.dataset.campo === 'inicio' || i.value.trim()) return;
     const p = producto(i.closest('.fila-genero').dataset.id);
     i.value = centimosATexto(lineaGenero(estado.dias, p, fecha)[i.dataset.campo]);

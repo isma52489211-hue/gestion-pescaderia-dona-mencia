@@ -1,7 +1,12 @@
 // Caja Doña Mencía — permite instalar la app y usarla sin conexión.
 // Primero intenta la red (para recibir siempre la última versión) y, si no hay, usa lo guardado.
 
-const CACHE = 'caja-dona-mencia-v10';
+// Solo se tocan las cachés de esta app (empiezan por PREFIJO): en el mismo github.io puede haber
+// otras apps (la de Luque, por ejemplo) con sus propias cachés.
+const PREFIJO = 'caja-dona-mencia-v';
+const CACHE = `${PREFIJO}16`;
+// Solo las peticiones de la ruta de esta app (no las de otras apps del mismo origen)
+const RUTA = self.registration?.scope || new URL('./', self.location.href).href;
 const ARCHIVOS = [
   './',
   'index.html',
@@ -43,7 +48,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((claves) => Promise.all(claves.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((claves) => Promise.all(claves.filter((k) => /^caja-dona-mencia-v\d+$/.test(k) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -51,7 +56,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  const propia = url.origin === self.location.origin;
+  const propia = url.origin === self.location.origin && url.href.startsWith(RUTA);
   const fuentes = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!propia && !fuentes) return;
 
@@ -64,7 +69,8 @@ self.addEventListener('fetch', (e) => {
         }
         return r;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true })
-        .then((r) => r || (e.request.mode === 'navigate' ? caches.match('index.html') : undefined))),
+      // Sin conexión: solo de la caché propia; al navegar, el index.html de esta ruta
+      .catch(() => caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true })
+        .then((r) => r || (e.request.mode === 'navigate' ? c.match(new URL('index.html', RUTA).href) : undefined)))),
   );
 });

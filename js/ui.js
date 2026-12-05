@@ -1,5 +1,7 @@
 // Piezas de pantalla compartidas por todas las secciones.
 
+import { cambiadoEnOtraVentana } from './datos/almacen.js';
+
 export const $ = (id) => document.getElementById(id);
 
 export const escapar = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,7 +28,9 @@ export function avisar(texto) {
 
 // Si el aparato no ha podido guardar, hay que decirlo claro: no se puede perder en silencio
 export function comprobarGuardado(ok) {
-  if (!ok) alert('No se ha podido guardar en este aparato. Comprueba que queda espacio libre y que no estás en una ventana privada.');
+  if (!ok && cambiadoEnOtraVentana()) {
+    alert('No se ha guardado: la app está abierta en otra ventana y allí se han cambiado los datos. Cierra las otras ventanas y recarga esta para no perder nada.');
+  } else if (!ok) alert('No se ha podido guardar en este aparato. Comprueba que queda espacio libre y que no estás en una ventana privada.');
   return ok;
 }
 

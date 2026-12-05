@@ -27,7 +27,7 @@ function tituloPeriodo({ desde, hasta }) {
 }
 
 const ESTADO = {
-  cuadra: (d) => `<span class="fc-estado ok">${ICONO.ok} Cuadra</span>`,
+  cuadra: (d) => `<span class="fc-estado ok">${ICONO.ok} Cuadra${d.diferencia ? ` (${d.diferencia > 0 ? '+' : '−'}${fmtEuros(Math.abs(d.diferencia))})` : ''}</span>`,
   falta: (d) => `<span class="fc-estado mal-txt">${ICONO.alerta} Faltan ${fmtEuros(-d.diferencia)}</span>`,
   sobra: (d) => `<span class="fc-estado aviso-txt">${ICONO.alerta} Sobran ${fmtEuros(d.diferencia)}</span>`,
 };

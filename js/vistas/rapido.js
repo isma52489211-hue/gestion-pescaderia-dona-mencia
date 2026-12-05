@@ -5,7 +5,7 @@ import { $, ICONO, escapar, avisar, comprobarGuardado } from '../ui.js';
 import { estado, guardar } from '../datos/almacen.js';
 import { interpretarGenero } from '../nucleo/dictado.js';
 import { lineaGenero, ponerDato, diasConGenero, copiarGenero } from '../nucleo/dia.js';
-import { aCentimos, aMilesimas, aUnidades, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
+import { aCentimos, textoErrorImporte, aMilesimas, aUnidades, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
 import { fechaCorta } from '../nucleo/fechas.js';
 
 const TIPOS_GENERO = ['fresco', 'gordo', 'marisco'];
@@ -102,7 +102,7 @@ function revisarFila(fila, fecha) {
   if (!tc) return mal('Falta la cantidad.');
   if (cant == null || cant <= 0) return mal(porUnidades(p) ? 'Escribe un número entero de unidades.' : 'La cantidad está mal escrita. Escribe, por ejemplo, 8,5.');
   const pvp = tp ? aCentimos(tp) : null;
-  if (tp && pvp == null) return mal('El precio está mal escrito. Escribe, por ejemplo, 12,90.');
+  if (tp && pvp == null) return mal(textoErrorImporte(tp));
 
   const antes = lineaGenero(estado.dias, p, fecha);
   const precio = pvp ?? antes.pvp;

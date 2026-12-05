@@ -142,7 +142,8 @@ test('no se puede terminar con productos sin contar o la caja sin apuntar', () =
   e = estadoCierre(dias, CATALOGO, HOY);
   assert.equal(e.listo, true);
   assert.deepEqual(terminarCierre(dias, CATALOGO, HOY, '13:40'), {});
-  assert.deepEqual(dias[HOY].cerrado, { hora: '13:40' });
+  assert.equal(dias[HOY].cerrado.hora, '13:40');
+  assert.equal(dias[HOY].cerrado.regla, 2);
 });
 
 test('Bizum o tarjeta a 0 valen; sin escribir, no', () => {
@@ -214,9 +215,10 @@ test('sin precio de venta no se puede cerrar', () => {
 
 function diaCerrado() {
   const dias = diaConGenero(); // merluza 10 kg a 12,90 (coste 8), ostras 24 uds a 1,50 (coste 0,80), fondo 150 €
-  ponerCambio(dias, merluza, HOY, { quedaban: 4000, pvp: 990 });
+  // Con un cambio de precio, la merma necesita su hora: aquí, después de la rebaja
+  ponerCambio(dias, merluza, HOY, { quedaban: 4000, pvp: 990, hora: '12:00' });
   ponerSobra(dias, merluza, HOY, 1000);
-  ponerSalida(dias, CATALOGO, HOY, { producto: 'merluza', tipo: 'merma', cantidad: 500 });
+  ponerSalida(dias, CATALOGO, HOY, { producto: 'merluza', tipo: 'merma', cantidad: 500, hora: '13:00' });
   ponerSobra(dias, ostras, HOY, 4000);
   ponerSalida(dias, CATALOGO, HOY, { producto: 'ostras', tipo: 'retirada', cantidad: 2000 });
   // Vendido: merluza 6 kg × 12,90 + 2,5 kg × 9,90 = 77,40 + 24,75 = 102,15 €; ostras 18 × 1,50 = 27 €
