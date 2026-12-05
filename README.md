@@ -72,6 +72,8 @@ Sin instalaciones ni compilación: HTML, CSS y JavaScript.
 - El cuadre solo se ve con el cierre terminado, y solo si todo lo vendido tiene precio.
 - Ganancia: ventas menos el coste de lo vendido; aparte se resta lo que costó lo tirado (mermas). Las retiradas no son pérdida y los gastos de caja no se restan.
 
+- **Habituales de Doña Mencía**: en Día → Género, toca uno de los 29 productos sugeridos para reutilizar su ficha o crearla sin importar precios ni costes. No entra en el día hasta apuntar la cantidad. No se editan fichas existentes ni días cerrados.
+
 ## Pruebas
 
 ```bash
