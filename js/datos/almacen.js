@@ -59,6 +59,8 @@ export function protegerDatos() {
 }
 
 export function descargarCopia() {
+  // Con los datos cambiados en otra ventana, la copia saldría sin ellos: no se descarga
+  if (cambiadoFuera) return false;
   const ahora = new Date();
   const blob = new Blob([JSON.stringify(empaquetarCopia(estado, ahora), null, 2)], { type: 'application/json' });
   const enlace = document.createElement('a');

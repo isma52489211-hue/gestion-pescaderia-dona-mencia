@@ -84,3 +84,16 @@ test('si no se puede guardar lo de ahora, no se deshace', async () => {
   assert.equal(a.deshacerRestauracion().ok, false);
   assert.deepEqual(Object.keys(a.estado.dias), ['2026-12-05']);
 });
+
+test('con los datos cambiados en otra ventana no se guarda ni se descarga una copia vieja', async () => {
+  const a = await cargarAlmacen(conDias('2026-12-01'));
+  let escuchar;
+  globalThis.addEventListener = (tipo, f) => { if (tipo === 'storage') escuchar = f; };
+  const b = await import(`../js/datos/almacen.js?prueba=${Math.random()}`);
+  escuchar({ key: 'cdm.datos.v1' });
+  assert.equal(b.cambiadoEnOtraVentana(), true);
+  assert.equal(b.guardar(), false);
+  assert.equal(b.descargarCopia(), false); // sin llegar a crear el archivo (no hay document en la prueba)
+  delete globalThis.addEventListener;
+  assert.equal(a.cambiadoEnOtraVentana(), false);
+});
