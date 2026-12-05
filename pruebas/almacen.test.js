@@ -42,6 +42,7 @@ test('deshacer la restauración vuelve a los datos de antes, paso a paso', async
   assert.equal(a.deshacerRestauracion().ok, true);
   assert.deepEqual(Object.keys(a.estado.dias).sort(), ['2026-12-04', '2026-12-05', '2026-12-06']);
   assert.equal(a.deshacerRestauracion().ok, false);
+  assert.equal(a.copiasDeshechas().length, 2);
 });
 
 test('si no se puede guardar la copia de seguridad, no se restaura', async () => {
@@ -61,4 +62,25 @@ test('se guardan como mucho 5 copias de seguridad', async () => {
 test('datos guardados con ajustes: null se cargan sin romper', async () => {
   const a = await cargarAlmacen({ ...conDias('2026-12-06'), ajustes: null });
   assert.deepEqual(a.estado.ajustes, {});
+});
+
+test('deshacer la restauración guarda antes lo de ahora: lo apuntado después no se pierde', async () => {
+  const a = await cargarAlmacen(conDias('2026-12-01', '2026-12-02'));
+  a.restaurarCopia(conDias('2026-12-01'));
+  a.estado.dias['2026-12-03'] = { genero: {}, caja: { contado: 12345 } };
+  assert.equal(a.guardar(), true);
+  assert.equal(a.deshacerRestauracion().ok, true);
+  assert.deepEqual(Object.keys(a.estado.dias).sort(), ['2026-12-01', '2026-12-02']);
+  // Lo de antes de deshacer queda guardado aparte, con el día 03 y su importe
+  const guardada = a.copiasDeshechas()[0];
+  assert.deepEqual(guardada.dias, ['2026-12-01', '2026-12-03']);
+  assert.equal(JSON.parse(globalThis.localStorage.getItem(guardada.clave)).dias['2026-12-03'].caja.contado, 12345);
+});
+
+test('si no se puede guardar lo de ahora, no se deshace', async () => {
+  const a = await cargarAlmacen(conDias('2026-12-01'));
+  a.restaurarCopia(conDias('2026-12-05'));
+  globalThis.localStorage.lleno = true;
+  assert.equal(a.deshacerRestauracion().ok, false);
+  assert.deepEqual(Object.keys(a.estado.dias), ['2026-12-05']);
 });

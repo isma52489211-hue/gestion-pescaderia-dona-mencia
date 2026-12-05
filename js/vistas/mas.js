@@ -1,7 +1,7 @@
 // Sección «Más»: productos, copia de seguridad y datos de la app.
 
 import { $, ICONO, escapar, avisar, comprobarGuardado } from '../ui.js';
-import { estado, guardar, descargarCopia, leerCopia, restaurarCopia, copiasAnteriores, deshacerRestauracion } from '../datos/almacen.js';
+import { estado, guardar, descargarCopia, leerCopia, restaurarCopia, copiasAnteriores, deshacerRestauracion, datosParaDeshacer } from '../datos/almacen.js';
 import { diferenciasCopia } from '../nucleo/copia.js';
 import { fechaCorta } from '../nucleo/fechas.js';
 import {
@@ -155,7 +155,7 @@ function pintarProductos() {
 
 // ---------- Ficha de producto ----------
 
-const CAMPOS = ['nombre', 'tipo', 'pvp', 'coste', 'mermaPct', 'stockIdeal'];
+const CAMPOS = ['nombre', 'tipo', 'unidad', 'pvp', 'coste', 'mermaPct', 'stockIdeal'];
 const ID_CAMPO = { mermaPct: 'merma', stockIdeal: 'ideal' };
 
 function leerFicha() {
@@ -295,8 +295,15 @@ export function prepararMas() {
       }
     }
     if (e.target.id === 'copia-deshacer') {
-      const ultima = copiasAnteriores()[0];
-      if (!confirm(`¿Volver a los datos que había antes de la última restauración (${ultima.dias.length} días)?\n\nLo que hay ahora se sustituye.`)) return;
+      const previos = datosParaDeshacer();
+      if (!previos) return alert('Esa copia de seguridad está dañada y no se puede usar.');
+      const d = diferenciasCopia(estado, previos);
+      const lista = (fechas) => (fechas.length > 6 ? `${fechas.slice(0, 6).map(fechaCorta).join(', ')} y ${fechas.length - 6} más` : fechas.map(fechaCorta).join(', '));
+      const cambios = [
+        d.perdidos.length ? `• Dejarán de verse ${d.perdidos.length} días${d.cerradosPerdidos.length ? ` (${d.cerradosPerdidos.length} con el cierre terminado)` : ''}: ${lista(d.perdidos)}.` : '',
+        d.distintos.length ? `• ${d.distintos.length} días volverán a como estaban: ${lista(d.distintos)}.` : '',
+      ].filter(Boolean).join('\n');
+      if (!confirm(`¿Volver a los datos que había antes de la última restauración (${Object.keys(previos.dias).length} días)?\n\n${cambios ? `${cambios}\n\n` : ''}Lo de ahora se guarda aparte en el aparato antes de cambiarlo.`)) return;
       const r = deshacerRestauracion();
       if (r.error === 'danada') return alert('Esa copia de seguridad está dañada y no se puede usar.');
       if (comprobarGuardado(r.ok)) {

@@ -9,6 +9,15 @@ const CLAVE = 'cdm.datos.v1';
 // Se guardan varias (no una sola que se sobrescribe), las más recientes.
 const ANTERIOR = `${CLAVE}.anterior`;
 export const MAXIMO_ANTERIORES = 5;
+const DESHECHO = `${CLAVE}.deshecho`;
+const clavesCon = (prefijo) => {
+  const claves = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith(`${prefijo}.`)) claves.push(k);
+  }
+  return claves.sort();
+};
 
 function cargar() {
   const texto = localStorage.getItem(CLAVE);
@@ -91,8 +100,8 @@ export function copiasAnteriores() {
 }
 
 // Clave nueva con la fecha y la hora, que no pise ninguna copia que ya exista
-function claveNueva() {
-  const base = `${ANTERIOR}.${new Date().toISOString()}`;
+function claveNueva(prefijo = ANTERIOR) {
+  const base = `${prefijo}.${new Date().toISOString()}`;
   let n = 0;
   while (localStorage.getItem(`${base}.${String(n).padStart(3, '0')}`) != null) n++;
   return `${base}.${String(n).padStart(3, '0')}`;
@@ -111,13 +120,20 @@ export function restaurarCopia(datos) {
   }
   // Solo las más recientes: se quitan las más antiguas (la nueva ya cuenta)
   for (const k of claves.slice(0, Math.max(0, claves.length + 1 - MAXIMO_ANTERIORES))) localStorage.removeItem(k);
+  const antes = JSON.parse(JSON.stringify(estado));
   for (const k of Object.keys(estado)) delete estado[k];
   Object.assign(estado, datos);
-  return guardar() ? { ok: true } : { ok: false, error: 'sin-guardar' };
+  if (guardar()) return { ok: true };
+  // No se ha podido guardar: en pantalla sigue lo de antes, que es lo que hay guardado
+  for (const k of Object.keys(estado)) delete estado[k];
+  Object.assign(estado, antes);
+  return { ok: false, error: 'sin-guardar' };
 }
 
-// Vuelve a los datos de antes de la última restauración. Esa copia de seguridad se gasta:
-// si se repite, se vuelve un paso más atrás.
+// Vuelve a los datos de antes de la última restauración (si se repite, un paso más atrás).
+// Lo de ahora (con lo que se haya apuntado después de restaurar) se guarda antes aparte,
+// en «cdm.datos.v1.deshecho.<fecha y hora>» (las 5 últimas), para que nunca se pierda.
+// Si esa copia no se puede guardar, no se deshace nada.
 export function deshacerRestauracion() {
   if (cambiadoFuera) return { ok: false, error: 'otra-ventana' };
   const clave = clavesAnteriores().pop();
@@ -128,9 +144,38 @@ export function deshacerRestauracion() {
   } catch {
     return { ok: false, error: 'danada' };
   }
+  const nueva = claveNueva(DESHECHO);
+  try {
+    localStorage.setItem(nueva, JSON.stringify(estado));
+  } catch {
+    return { ok: false, error: 'sin-copia' };
+  }
+  const antes = JSON.parse(JSON.stringify(estado));
   for (const k of Object.keys(estado)) delete estado[k];
   Object.assign(estado, datos);
-  if (!guardar()) return { ok: false, error: 'sin-guardar' };
+  if (!guardar()) {
+    // No se ha podido guardar: se deja todo como estaba
+    for (const k of Object.keys(estado)) delete estado[k];
+    Object.assign(estado, antes);
+    localStorage.removeItem(nueva);
+    return { ok: false, error: 'sin-guardar' };
+  }
   localStorage.removeItem(clave);
+  const deshechos = clavesCon(DESHECHO);
+  for (const k of deshechos.slice(0, Math.max(0, deshechos.length - MAXIMO_ANTERIORES))) localStorage.removeItem(k);
   return { ok: true };
+}
+
+// Las copias guardadas al deshacer, de la más reciente a la más antigua: [{ clave, dias }]
+export const copiasDeshechas = () => clavesCon(DESHECHO).reverse().map((clave) => {
+  let dias = [];
+  try { dias = Object.keys(JSON.parse(localStorage.getItem(clave)).dias || {}).sort(); } catch { /* dañada */ }
+  return { clave, dias };
+});
+
+// La copia que usaría «deshacer» (la más reciente), ya revisada, o null
+export function datosParaDeshacer() {
+  const clave = clavesAnteriores().pop();
+  if (!clave) return null;
+  try { return normalizarDatos(JSON.parse(localStorage.getItem(clave))); } catch { return null; }
 }
