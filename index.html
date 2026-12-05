@@ -21,7 +21,7 @@
         <img src="assets/logo-adolfo.png" alt="Pescaderías Adolfo · Cinco generaciones" width="400" height="137">
       </div>
       <div class="tienda">
-        <span class="dato-etiqueta">Tienda de Doña Mencía</span>
+        <span class="dato-etiqueta">Doña Mencía</span>
         <span>Control de caja</span>
       </div>
     </div>
@@ -29,10 +29,6 @@
 
   <nav class="nav" aria-label="Secciones">
     <div class="nav-in">
-      <button class="nav-btn" data-vista="inicio">
-        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 30L32 12l22 18M16 26v26h32V26"/><path d="M27 52V38h10v14"/></svg>
-        <span>Inicio</span>
-      </button>
       <button class="nav-btn" data-vista="dia">
         <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="14" y="12" width="36" height="44" rx="4"/><path d="M25 8h14v8H25zM22 30h20M22 38h20M22 46h12"/></svg>
         <span>Día</span>
@@ -53,21 +49,6 @@
   </nav>
 
   <main>
-    <!-- INICIO -->
-    <section id="vista-inicio" class="vista">
-      <p class="sobretitulo" id="inicio-fecha"></p>
-      <h1>Hoy en Doña Mencía</h1>
-
-      <div id="inicio-estado"></div>
-
-      <section class="tarjeta">
-        <h2>Cómo va la construcción</h2>
-        <p class="ayuda">La hacemos paso a paso. Cada paso se puede probar antes de seguir con el siguiente.</p>
-        <ol class="pasos-obra" id="pasos-obra"></ol>
-      </section>
-    </section>
-
-    <!-- Las demás secciones se rellenan desde js/app.js mientras estén en construcción -->
     <section id="vista-dia" class="vista" hidden></section>
     <section id="vista-congelado" class="vista" hidden></section>
     <section id="vista-resumen" class="vista" hidden></section>

@@ -74,6 +74,26 @@ function cantidades(r) {
 
 // ---------- Partes que se actualizan mientras se escribe ----------
 
+// La portada operativa solo lee el día seleccionado; nunca crea un día ni cambia un cierre.
+function pintarEstadoOperativo(e) {
+  const d = estado.dias[fecha];
+  const iniciado = !e.faltan.some((a) => a.tipo === 'sin-genero') || d?.caja?.fondo != null;
+  const contando = e.contados + e.congeladosContados > 0;
+  const pendientes = e.sinContar.length + e.congSinContar.length;
+  const aviso = e.cerrado ? `Cierre terminado a las ${e.cerrado.hora}`
+    : e.congPendiente.length ? 'Hay un recuento de congelado pendiente de un día anterior.'
+    : iniciado && pendientes ? `${pendientes} ${pendientes === 1 ? 'producto por contar' : 'productos por contar'}.`
+    : contando ? 'Recuento hecho. Revisa la caja para cerrar.'
+    : iniciado ? 'El cierre todavía no está terminado.'
+    : 'Nada que contar todavía.';
+  $('dia-estado').textContent = e.cerrado ? 'Cerrado' : iniciado ? 'En marcha' : 'Sin empezar';
+  $('dia-estado-aviso').textContent = aviso;
+  const boton = $('dia-accion');
+  boton.textContent = e.cerrado ? 'Ver cierre' : iniciado ? 'Continuar el día' : 'Añadir género';
+  boton.dataset.destino = e.cerrado ? '3' : contando ? '2' : '1';
+  boton.dataset.enfocar = e.cerrado || contando ? 'panel' : iniciado ? 'genero' : 'habituales';
+}
+
 // Lo que dice cada botón de paso: cuántos productos, cuántos contados, si está terminado
 function pintarEstadoPasos() {
   const n = resumenGenero(estado.dias, estado.productos, fecha).productos;
@@ -87,6 +107,7 @@ function pintarEstadoPasos() {
   poner(2, e.cerrado ? `Terminado ${e.cerrado.hora}` : n ? `${e.contados + e.congeladosContados} de ${e.productos + e.congelados} contados` : congPendiente ? 'Falta congelado' : 'Pendiente', !!e.cerrado);
   const r = e.cerrado ? resultadoDelDia(fecha) : null;
   poner(3, e.cerrado ? textoResultado(r?.resultado) : 'Tras el cierre', !!r?.resultado);
+  pintarEstadoOperativo(e);
 }
 
 function pintarCifras() {
@@ -419,6 +440,12 @@ function panelGenero() {
 
 export function pintarDia() {
   const hoy = hoyISO();
+  const anterior = fecha === hoy ? Object.keys(estado.dias).filter((f) =>
+    f < hoy && f >= sumarDias(hoy, -7) && !estado.dias[f]?.cerrado).sort().find((f) =>
+    !estadoCierre(estado.dias, estado.productos, f).faltan.some((a) => a.tipo === 'sin-genero')) : null;
+  const cierreAnterior = anterior ? `<div class="aviso">${ICONO.alerta}
+    <div><strong>Cierre pendiente: ${fechaCorta(anterior)}</strong></div>
+    <button type="button" class="btn secundario" id="dia-cierre-anterior" data-fecha="${anterior}">Revisar cierre anterior</button></div>` : '';
   const otroDia = fecha === hoy ? '' : `<div class="aviso">${ICONO.alerta}
       <div><strong>Estás viendo otro día, no hoy</strong><p>Lo que apuntes aquí se guarda en el ${fechaCorta(fecha)}.</p></div>
       <button type="button" class="btn secundario" id="dia-hoy-aviso">Ir a hoy</button></div>`;
@@ -432,13 +459,18 @@ export function pintarDia() {
       <button type="button" class="btn secundario" id="dia-hoy"${fecha === hoy ? ' disabled' : ''}>Hoy</button>
     </div>
     <h1 class="h1-fecha">${fechaLarga(fecha)}</h1>
-    ${otroDia}${cerrada}
+    ${otroDia}
+    <section class="dia-operativo" aria-label="Estado del día">
+      <div><strong id="dia-estado"></strong><p id="dia-estado-aviso"></p></div>
+      <button type="button" class="btn primario" id="dia-accion"></button>
+    </section>
+    ${cerrada}${cierreAnterior}
     <ol class="pasos" aria-label="Pasos del día">
       <li><button type="button" data-paso="1"><span class="paso-num">1</span><span class="paso-txt"><strong>Género</strong><small id="estado-paso-1"></small></span></button></li>
       <li><button type="button" data-paso="2"><span class="paso-num">2</span><span class="paso-txt"><strong>Cierre</strong><small id="estado-paso-2"></small></span></button></li>
       <li><button type="button" data-paso="3"><span class="paso-num">3</span><span class="paso-txt"><strong>Cuadre</strong><small id="estado-paso-3"></small></span></button></li>
     </ol>
-    <div id="dia-panel"></div>`;
+    <div id="dia-panel" tabindex="-1"></div>`;
   pintarPanel();
 }
 
@@ -522,6 +554,30 @@ export function prepararDia() {
     if (id === 'dia-anterior') return cambiarFecha(sumarDias(fecha, -1));
     if (id === 'dia-siguiente') return cambiarFecha(sumarDias(fecha, 1));
     if (id === 'dia-hoy' || id === 'dia-hoy-aviso') return cambiarFecha(hoyISO());
+
+    if (id === 'dia-cierre-anterior') {
+      if (hayMalEscrita()) return;
+      irAlDia($(id).dataset.fecha, 2);
+      pintarDia();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (id === 'dia-accion') {
+      if (hayMalEscrita()) return;
+      const { destino, enfocar } = $(id).dataset;
+      if (paso !== +destino) {
+        paso = +destino;
+        pintarPanel();
+      }
+      if (enfocar === 'habituales' && $('dia-habituales')) {
+        $('dia-habituales').open = true;
+        $('dia-habituales').querySelector('summary').focus();
+      } else {
+        const objetivo = enfocar === 'genero' ? $('dia-buscar') : $('dia-panel');
+        objetivo?.focus();
+      }
+      return;
+    }
 
     const boton = e.target.closest('.pasos button, [data-paso-ir]');
     if (boton) {
