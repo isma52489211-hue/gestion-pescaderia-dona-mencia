@@ -118,23 +118,8 @@ function campoCaja(campo, caja, ayuda = '') {
 
 export function panelCierre(fecha) {
   const lista = traidos(fecha);
-  // Un día sin género fresco pero con congelado en la tienda: el congelado se cuenta igual, cada día.
-  // (Terminar el cierre de un día solo con congelado está por decidir: aquí solo se cuenta.)
-  const congDelDia = estado.dias[fecha] && !estado.dias[fecha].cerrado ? congelados(fecha) : [];
-  if (!lista.length && congDelDia.length) {
-    const faltan = congDelDia.filter((p) => !lineaCongelado(estado.dias, p, fecha).contado);
-    return `<div class="aviso">${faltan.length ? ICONO.reloj : ICONO.ok}
-      <div><strong>${faltan.length ? `Pendiente de recuento de congelado: ${faltan.map((p) => escapar(p.nombre)).join(', ')}` : 'Congelado contado'}</strong>
-      <p>Este día no tiene género fresco apuntado. Cuenta igualmente el congelado: si no, lo vendido hoy no se puede saber y el día siguiente no podrá cerrar su congelado.</p></div></div>
-    <fieldset class="sin-marco" id="cierre-form">
-    <section class="tarjeta">
-      <h2><span class="paso-num">1</span> Congelado</h2>
-      <p class="ayuda">Cuenta lo que queda de cada congelado. Si de alguno no se ha vendido nada, pulsa <strong>No se ha vendido nada</strong>. Una casilla vacía no cuenta como cero.</p>
-      <p class="progreso" id="cierre-progreso-cong" role="status"></p>${congDelDia.map((p) => filaCongelado(p, fecha)).join('')}
-    </section>
-    </fieldset>`;
-  }
-  if (!lista.length) {
+  // Sin género fresco, el día se cierra igual si tiene congelado en la tienda (hay que contarlo cada día)
+  if (!lista.length && !(estado.dias[fecha] && congelados(fecha).length)) {
     return `<div class="resultado pendiente">${ICONO.reloj}
       <div><p class="grande">Primero, el género</p><p>Para hacer el cierre tiene que estar apuntado con qué género empezó el día.</p></div>
       <button type="button" class="btn primario" data-paso-ir="1">Ir al género</button></div>`;
@@ -151,20 +136,25 @@ export function panelCierre(fecha) {
   const avisoStock = sinStock.length ? `<div class="aviso">${ICONO.alerta}
       <div><strong>Falta saber cuánto congelado hay de: ${sinStock.map((p) => escapar(p.nombre)).join(', ')}</strong><p>Apúntalo en la sección Congelado (o archiva el producto si no se vende).</p></div>
       <button type="button" class="btn secundario" data-ir="congelado">Ir a congelado</button></div>` : '';
-  let n = 1;
+  let n = lista.length ? 1 : 0;
   const num = () => `<span class="paso-num">${++n}</span>`;
 
-  return `<div id="cierre-cerrado">${cerrado ? `<div class="aviso ok">${ICONO.ok}
+  const congFaltan = cong.filter((p) => !lineaCongelado(estado.dias, p, fecha).contado);
+  const soloCongelado = !lista.length ? `<div class="aviso">${congFaltan.length ? ICONO.reloj : ICONO.ok}
+      <div><strong>${congFaltan.length ? `Pendiente de recuento de congelado: ${congFaltan.map((p) => escapar(p.nombre)).join(', ')}` : 'Congelado contado'}</strong>
+      <p>Este día no tiene género fresco apuntado: se cierra con el congelado y la caja. Una casilla vacía no cuenta como cero.</p></div></div>` : '';
+
+  return `${cerrado ? '' : soloCongelado}<div id="cierre-cerrado">${cerrado ? `<div class="aviso ok">${ICONO.ok}
       <div><strong>Cierre terminado a las ${escapar(cerrado.hora)}</strong><p>Ya no se puede cambiar nada de este día. Si hay que corregir algo, reabre el cierre.</p></div>
       <button type="button" class="btn secundario" id="cierre-reabrir">Reabrir cierre</button></div>` : ''}</div>
 
     <fieldset class="sin-marco" id="cierre-form"${cerrado ? ' disabled' : ''}>
-    <section class="tarjeta">
+    ${lista.length ? `<section class="tarjeta">
       <h2><span class="paso-num">1</span> Lo que sobra</h2>
       <p class="ayuda">Pesa lo que queda de cada producto y apúntalo. Si no queda nada, pulsa <strong>No sobra nada</strong>: una casilla vacía no cuenta como cero. Aquí no se ve con cuánto se empezó, para que el recuento sea a ciegas.</p>
       <p class="progreso" id="cierre-progreso" role="status"></p>
       ${lista.map((p) => filaSobra(p, fecha)).join('')}
-    </section>
+    </section>` : ''}
 
     ${cong.length || sinStock.length ? `<section class="tarjeta">
       <h2>${num()} Congelado</h2>
@@ -185,7 +175,7 @@ export function panelCierre(fecha) {
           <label>Tipo
             <select data-salida="tipo">${Object.entries(TIPOS_SALIDA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
           </label>
-          <label><span data-salida-unidad>${porUnidades(lista[0]) ? 'Unidades' : 'Kilos'}</span>
+          <label><span data-salida-unidad>${porUnidades(opciones[0]) ? 'Unidades' : 'Kilos'}</span>
             <input type="text" class="num" inputmode="decimal" data-salida="cantidad" autocomplete="off">
           </label>
           <label>Motivo <small class="ayuda-campo">(si quieres)</small>
@@ -256,7 +246,7 @@ export function panelCierre(fecha) {
 // ---------- Partes que se actualizan mientras se escribe ----------
 
 function textoFalta(f) {
-  if (f.tipo === 'sin-genero') return 'No hay género apuntado este día.';
+  if (f.tipo === 'sin-genero') return 'No hay género ni congelado apuntado este día (ni llegada ni recuento).';
   if (f.tipo === 'sin-contar') return `Falta lo que sobra de: ${f.productos.map(escapar).join(', ')}.`;
   if (f.tipo === 'sin-stock') return `Falta saber cuánto congelado hay de: ${f.productos.map(escapar).join(', ')}. Apúntalo en la sección Congelado.`;
   if (f.tipo === 'congelado-sin-contar') return `Pendiente de recuento de congelado: ${f.productos.map(escapar).join(', ')}.`;

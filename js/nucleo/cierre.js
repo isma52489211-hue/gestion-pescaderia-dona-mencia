@@ -236,7 +236,13 @@ export function estadoCierre(dias, productos, fecha) {
   }
 
   const faltan = [];
-  if (!conGenero.length) faltan.push({ tipo: 'sin-genero' });
+  // Un día sin género fresco se puede cerrar si hubo actividad real de congelado (llegada, recuento,
+  // «no se ha vendido nada» o una retirada o merma de congelado). Un día vacío, no.
+  const actividadCongelado = Object.keys(d.congelado || {}).some((id) => {
+    const c = d.congelado[id];
+    return c.llega != null || c.queda != null || c.sinVenta;
+  }) || (d.salidas || []).some((s) => congelados.some((p) => p.id === s.producto));
+  if (!conGenero.length && !(congelados.length && actividadCongelado)) faltan.push({ tipo: 'sin-genero' });
   if (sinPrecio.length || congSinPrecio.length) faltan.push({ tipo: 'sin-precio', productos: [...sinPrecio, ...congSinPrecio] });
   if (sinStock.length) faltan.push({ tipo: 'sin-stock', productos: sinStock });
   if (ordenDudoso.length) faltan.push({ tipo: 'orden-dudoso', productos: ordenDudoso });

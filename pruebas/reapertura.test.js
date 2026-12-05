@@ -399,3 +399,43 @@ test('congelado: jornada normal con recuento diario no se bloquea', () => {
   assert.deepEqual(lineaCongelado(dias, g, DIA).pendientesAntes, []);
   assert.equal(estadoCierre(dias, [boqueron, g], DIA).listo, true);
 });
+
+// ---------- Día con solo congelado ----------
+
+test('día solo con congelado, contado y con la caja: se puede cerrar sin género fresco', () => {
+  const { dias, prods, g } = congeladoSinContar();
+  assert.equal(estadoCierre(dias, prods, A).faltan.some((f) => f.tipo === 'congelado-sin-contar'), true);
+  ponerQueda(dias, g, A, 4000); // había 8, quedan 4 → vendió 4 (36 €)
+  ponerFondo(dias, A, 0);
+  ponerCaja(dias, A, 'contado', 3600); ponerCaja(dias, A, 'tarjeta', 0); ponerCaja(dias, A, 'bizum', 0);
+  assert.deepEqual(estadoCierre(dias, prods, A).faltan, []);
+  assert.deepEqual(terminarCierre(dias, prods, A, '13:40'), {});
+  const r = cuadreDeUnDia(dias, prods, A);
+  assert.equal(r.teorico, 3600);
+  assert.equal(r.resultado.diferencia, 0);
+  // Y B, después, se queda solo lo suyo
+  assert.deepEqual(terminarCierre(dias, prods, B, '13:45'), {});
+  assert.equal(cuadreDeUnDia(dias, prods, B).teorico, 900);
+  const s = resumenPeriodo(dias, prods, A, B);
+  assert.deepEqual(s.dias.map((d) => [d.fecha, d.teorico, d.cobrado]), [[A, 3600, 3600], [B, 900, 900]]);
+  assert.equal(s.totales.teorico, 4500);
+});
+
+test('día solo con congelado sin contar: no se puede cerrar; un 0 escrito sí es recuento', () => {
+  const { dias, prods, g } = congeladoSinContar();
+  ponerFondo(dias, A, 0);
+  ponerCaja(dias, A, 'contado', 0); ponerCaja(dias, A, 'tarjeta', 0); ponerCaja(dias, A, 'bizum', 0);
+  assert.deepEqual(estadoCierre(dias, prods, A).faltan.map((f) => f.tipo), ['congelado-sin-contar']);
+  ponerQueda(dias, g, A, 0); // se vendió todo: 8 × 9 € = 72 €
+  assert.deepEqual(estadoCierre(dias, prods, A).faltan, []);
+});
+
+test('un día vacío (solo con congelado en la tienda, sin nada apuntado) no se puede cerrar', () => {
+  const g = { ...gamba };
+  ponerStockPartida(g, A, 5000);
+  const dias = {};
+  ponerFondo(dias, B, 0);
+  ponerCaja(dias, B, 'contado', 0); ponerCaja(dias, B, 'tarjeta', 0); ponerCaja(dias, B, 'bizum', 0);
+  assert.equal(estadoCierre(dias, [g], B).faltan.some((f) => f.tipo === 'sin-genero'), true);
+  assert.equal(terminarCierre(dias, [g], B, '13:40').error, 'faltan-datos');
+});
