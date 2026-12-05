@@ -2,7 +2,8 @@
 
 import { $, ICONO, escapar, avisar, comprobarGuardado } from '../ui.js';
 import { estado, guardar } from '../datos/almacen.js';
-import { TIPOS, normalizar } from '../nucleo/productos.js';
+import { TIPOS, crearProducto, normalizar } from '../nucleo/productos.js';
+import { HABITUALES, buscarHabitual } from '../nucleo/habituales.js';
 import {
   lineaGenero, tieneGenero, ponerDato, ponerFondo, avisosLinea, ventaPosible, resumenGenero, esHabitual, borrarDia,
   precioActual, revisarCambio, ponerCambio, quitarCambio, cambiarMomentoCambio,
@@ -324,15 +325,46 @@ function tarjetaCongelado() {
   </section>`;
 }
 
+function panelHabituales() {
+  const familia = { fresco: 'Pescado, calamar y sepia', gordo: 'Bacalao', marisco: 'Marisco' };
+  return `<details class="tarjeta otros" id="dia-habituales"${delGenero().length ? '' : ' open'}>
+    <summary><strong>Habituales</strong> (${HABITUALES.length})</summary>
+    <p class="ayuda">Toca un producto para saltar a sus kilos. Nada cuenta en el día hasta que apuntes la cantidad. Revisa el precio y el coste antes de cerrar.</p>
+    ${TIPOS_GENERO.map((tipo) => `<p><strong>${familia[tipo]}</strong></p><div class="acciones">${HABITUALES.map((p, i) =>
+      p.tipo === tipo ? `<button type="button" class="btn secundario" data-habitual="${i}">${escapar(p.nombre)}</button>` : '',
+    ).join('')}</div>`).join('')}
+  </details>`;
+}
+
+function abrirHabitual(indice) {
+  const plantilla = HABITUALES[indice];
+  if (!plantilla || estado.dias[fecha]?.cerrado || hayMalEscrita()) return;
+  const r = buscarHabitual(plantilla, estado.productos);
+  if (r.error) return avisar(r.error);
+  let p = r.producto;
+  if (!p) {
+    p = crearProducto(plantilla, estado.productos);
+    estado.productos.push(p);
+    if (!comprobarGuardado(guardar())) {
+      estado.productos.pop();
+      return;
+    }
+    pintarPanel();
+    $('dia-habituales').open = true;
+  }
+  if ($('dia-buscar').value) {
+    $('dia-buscar').value = '';
+    buscar('');
+  }
+  const fila = [...document.querySelectorAll('#dia-panel .fila-genero')].find((f) => f.dataset.id === p.id);
+  if (!fila) return;
+  const plegado = fila.closest('details');
+  if (plegado) plegado.open = true;
+  fila.querySelector('[data-campo="inicio"]').focus();
+}
+
 function panelGenero() {
   const lista = delGenero();
-  if (!lista.length) {
-    return `<div class="resultado pendiente">${ICONO.lista}
-      <div><p class="grande">Primero hacen falta productos</p>
-      <p>Para apuntar el género necesitas tener productos de pescado o marisco en el catálogo.</p></div>
-      <button type="button" class="btn primario" data-ir="productos">Ir a productos</button></div>`;
-  }
-
   const cerrado = estado.dias[fecha]?.cerrado;
   const secciones = TIPOS_GENERO.map((tipo) => {
     const deTipo = lista.filter((p) => p.tipo === tipo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -372,6 +404,7 @@ function panelGenero() {
       ${cerrado ? '' : `<p class="ayuda"><strong>Para no teclear:</strong> dicta el género o cópialo de otro día y luego ajusta con − y +.</p>${botonesRapido()}`}
     </section>
     <div id="rapido"></div>
+    ${cerrado ? '' : panelHabituales()}
     <fieldset class="sin-marco"${cerrado ? ' disabled' : ''}>${secciones}${tarjetaCongelado()}</fieldset>
     <p class="ayuda" id="dia-sin-resultados" hidden>Ningún producto coincide con la búsqueda.</p>
     <div class="barra-total" id="dia-total" role="status"></div>
@@ -498,6 +531,9 @@ export function prepararDia() {
       window.scrollTo(0, 0);
       return;
     }
+
+    const habitual = e.target.closest('[data-habitual]');
+    if (habitual) return abrirHabitual(Number(habitual.dataset.habitual));
 
     const fila = e.target.closest('.fila-genero');
     const mas = e.target.closest('[data-mas]');
