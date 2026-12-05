@@ -298,3 +298,19 @@ test('antes de restaurar se avisa de los días que se perderían', () => {
   assert.equal(d.hayPerdida, true);
   assert.equal(diferenciasCopia(copia, copia).hayPerdida, false);
 });
+
+// ---------- Segunda pasada ----------
+
+test('un cambio de precio sin hora (día pasado) se puede completar después y desbloquea el cierre', async () => {
+  const { cambiarMomentoCambio } = await import('../js/nucleo/dia.js');
+  const dias = boqueronDelDia({ hora: '09:59' });
+  delete dias[DIA].genero.boqueron.cambios[0].hora;
+  delete dias[DIA].genero.boqueron.cambios[0].orden;
+  assert.equal(estadoCierre(dias, [boqueron], DIA).listo, false);
+  assert.equal(cambiarMomentoCambio(dias, boqueron, DIA, 0, { hora: '25:00' }).error, 'hora-mal');
+  assert.deepEqual(cambiarMomentoCambio(dias, boqueron, DIA, 0, { hora: '10:00' }), {});
+  assert.equal(estadoCierre(dias, [boqueron], DIA).listo, true);
+  assert.equal(teorico(dias), 2000);
+  terminarCierre(dias, [boqueron], DIA, '13:40');
+  assert.equal(cambiarMomentoCambio(dias, boqueron, DIA, 0, { hora: '11:00' }).error, 'cerrado');
+});

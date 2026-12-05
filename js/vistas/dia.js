@@ -5,7 +5,7 @@ import { estado, guardar } from '../datos/almacen.js';
 import { TIPOS, normalizar } from '../nucleo/productos.js';
 import {
   lineaGenero, tieneGenero, ponerDato, ponerFondo, avisosLinea, ventaPosible, resumenGenero, esHabitual, borrarDia,
-  precioActual, revisarCambio, ponerCambio, quitarCambio,
+  precioActual, revisarCambio, ponerCambio, quitarCambio, cambiarMomentoCambio,
 } from '../nucleo/dia.js';
 import { aCentimos, aMilesimas, aUnidades, fmtEuros, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
 import { hoyISO, sumarDias, esFecha, fechaLarga, fechaCorta, abreEseDia } from '../nucleo/fechas.js';
@@ -156,7 +156,11 @@ function bloqueCambios(p) {
   const u = porUnidad(p);
   const nombre = escapar(p.nombre);
   const lista = l.cambios.map((c, i) => `<li>
-      <span>${c.hora ? `<strong>${escapar(c.hora)}</strong>${c.orden != null ? ` (orden ${c.orden})` : ''} · ` : ''}quedaban <span class="importe">${cantidad(p, c.quedaban)}</span> → <span class="importe">${fmtEuros(c.pvp)}/${u}</span></span>
+      <span>${c.hora ? `<strong>${escapar(c.hora)}</strong>${c.orden != null ? ` (orden ${c.orden})` : ''} · ` : ''}quedaban <span class="importe">${cantidad(p, c.quedaban)}</span> → <span class="importe">${fmtEuros(c.pvp)}/${u}</span>
+        <span class="fc-campos">
+          <label class="fg-campo">Hora <input type="time" data-cambio-hora="${i}" value="${escapar(c.hora || '')}" aria-label="Hora del cambio a ${fmtEuros(c.pvp)} de ${nombre}"></label>
+          <label class="fg-campo">Orden <input type="text" class="num" inputmode="numeric" maxlength="2" data-cambio-orden="${i}" value="${c.orden ?? ''}" placeholder="1" autocomplete="off" aria-label="Orden en ese minuto del cambio a ${fmtEuros(c.pvp)} de ${nombre}"></label>
+        </span></span>
       <button type="button" class="btn secundario" data-quitar-cambio="${i}" aria-label="Quitar el cambio de precio${c.hora ? ` de las ${escapar(c.hora)}` : ''} de ${nombre}">Quitar</button>
     </li>`).join('');
   return `${l.cambios.length ? `<p class="fc-titulo">Cambios de precio</p><ul class="lista-cambios">${lista}</ul>` : ''}
@@ -591,6 +595,21 @@ export function prepararDia() {
   vista.addEventListener('change', (e) => {
     const i = e.target;
     if (i.id === 'dia-fecha') return cambiarFecha(i.value);
+    // Hora u orden de un cambio de precio ya apuntado (por ejemplo, de un día pasado que no la tenía)
+    const n = i.dataset.cambioHora ?? i.dataset.cambioOrden;
+    if (n != null) {
+      const fila = i.closest('.fila-genero');
+      const p = producto(fila.dataset.id);
+      const hora = fila.querySelector(`[data-cambio-hora="${n}"]`).value || null;
+      const to = fila.querySelector(`[data-cambio-orden="${n}"]`).value.trim();
+      if (to && !/^\d{1,2}$/.test(to)) return avisar('El orden tiene que ser un número del 1 al 99.');
+      const r = cambiarMomentoCambio(estado.dias, p, fecha, +n, { hora, orden: to ? Number(to) : null });
+      if (r.error) return avisar(textoErrorCambio(r.error, p, lineaGenero(estado.dias, p, fecha)) || 'No se ha podido cambiar.');
+      if (!comprobarGuardado(guardar())) return;
+      repintarCambios(fila);
+      avisar('Hora del cambio guardada.');
+      return;
+    }
     if (!i.dataset.campo || i.dataset.campo === 'inicio' || i.value.trim()) return;
     const p = producto(i.closest('.fila-genero').dataset.id);
     i.value = centimosATexto(lineaGenero(estado.dias, p, fecha)[i.dataset.campo]);
