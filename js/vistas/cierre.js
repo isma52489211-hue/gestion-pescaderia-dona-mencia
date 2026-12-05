@@ -176,8 +176,8 @@ export function panelCierre(fecha) {
             <input type="text" data-salida="motivo" autocomplete="off" maxlength="80" placeholder="Ej.: para congelar">
           </label>
           <label>Hora a la que salió
-            <input type="time" data-salida="hora" value="${hoy ? horaActual() : ''}">
-            <small class="ayuda-campo">Si ese día hubo un cambio de precio, hace falta para saber a qué precio se vendió lo demás.</small>
+            <input type="time" data-salida="hora" value="">
+            <small class="ayuda-campo">La hora a la que salió, no la de ahora. Si ese día hubo un cambio de precio, hace falta para saber a qué precio se vendió lo demás.</small>
           </label>
           <label>Orden en ese minuto <small class="ayuda-campo">(solo si coincide con un cambio de precio: 1 = primero)</small>
             <input type="text" class="num" inputmode="numeric" maxlength="2" data-salida="orden" placeholder="1" autocomplete="off">
@@ -479,7 +479,7 @@ export function prepararCierre(vista, fechaDe, alCambiar, repintar) {
       form.querySelector('[data-salida="cantidad"]').value = '';
       form.querySelector('[data-salida="motivo"]').value = '';
       form.querySelector('[data-salida="orden"]').value = '';
-      form.querySelector('[data-salida="hora"]').value = hora || '';
+      form.querySelector('[data-salida="hora"]').value = '';
       $('cierre-salidas').innerHTML = listaSalidas(fecha);
       avisar('Apuntado.');
     } else {

@@ -314,3 +314,11 @@ test('un cambio de precio sin hora (día pasado) se puede completar después y d
   terminarCierre(dias, [boqueron], DIA, '13:40');
   assert.equal(cambiarMomentoCambio(dias, boqueron, DIA, 0, { hora: '11:00' }).error, 'cerrado');
 });
+
+test('no se puede cambiar entre kilos y unidades un producto con días apuntados', () => {
+  const dias = {};
+  ponerDato(dias, boqueron, DIA, 'inicio', 2500);
+  const r = revisarProducto({ ...boqueron, unidad: 'ud' }, [boqueron], boqueron.id, dias);
+  assert.ok(r.errores.unidad);
+  assert.equal(revisarProducto({ ...boqueron, unidad: 'ud' }, [boqueron], boqueron.id, {}).errores.unidad, undefined);
+});

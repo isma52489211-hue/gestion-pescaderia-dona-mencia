@@ -63,6 +63,13 @@ export function revisarProducto(datos, catalogo = [], idPropio = null, dias = nu
         : 'Este producto ya tiene días apuntados: no se puede pasar a congelado. Crea otro producto y archiva este.';
     }
   }
+  // Tampoco la unidad: los días apuntados están en kilos o en unidades y se leerían mal
+  if (idPropio && dias) {
+    const antes = catalogo.find((x) => x.id === idPropio);
+    if (antes && (antes.unidad === 'ud' ? 'ud' : 'kg') !== p.unidad && tieneDatos(dias, antes)) {
+      errores.unidad = 'Este producto ya tiene días apuntados: no se puede cambiar entre kilos y unidades. Crea otro producto y archiva este.';
+    }
+  }
   if (p.pvp != null && !(Number.isInteger(p.pvp) && p.pvp > 0)) errores.pvp = 'El precio de venta tiene que ser mayor que 0.';
   if (p.coste != null && !(Number.isInteger(p.coste) && p.coste >= 0)) errores.coste = 'El coste no puede ser negativo.';
   if (!(p.mermaPct >= 0 && p.mermaPct < 100)) errores.mermaPct = 'La merma tiene que estar entre 0 y 99 %.';
