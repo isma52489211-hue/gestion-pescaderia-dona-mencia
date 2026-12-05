@@ -26,7 +26,7 @@ test('al actualizar se borran solo las cachés viejas de Doña Mencía (Luque y 
 
 test('sin conexión, la navegación usa el index.html de su ruta, no el de otra caché', async () => {
   const propio = `${BASE}index.html`;
-  const { oyentes } = montar({ 'caja-dona-mencia-v16': { [propio]: 'INDEX DOÑA MENCÍA' }, 'caja-luque-v9': { 'https://ejemplo.github.io/gestion-pescaderia-luque/index.html': 'INDEX LUQUE', [`${BASE}pagina`]: 'AJENA' } });
+  const { oyentes } = montar({ 'caja-dona-mencia-v17': { [propio]: 'INDEX DOÑA MENCÍA' }, 'caja-luque-v9': { 'https://ejemplo.github.io/gestion-pescaderia-luque/index.html': 'INDEX LUQUE', [`${BASE}pagina`]: 'AJENA' } });
   const { e, fin } = evento();
   oyentes.fetch({ ...e, request: { method: 'GET', url: `${BASE}pagina`, mode: 'navigate' } });
   assert.equal(await fin(), 'INDEX DOÑA MENCÍA');
