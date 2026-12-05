@@ -432,8 +432,23 @@ function pintarPanel() {
   pintarCifras();
 }
 
+// Una casilla mal escrita no se ha guardado (se queda el último valor bueno). Al repintar se perdería
+// el aviso y se vería ese valor como bueno: no se cambia de paso ni de día hasta corregirla.
+function hayMalEscrita() {
+  const mal = document.querySelector('#vista-dia [aria-invalid="true"]');
+  if (!mal) return false;
+  avisar('Hay una casilla mal escrita: corrígela o vacíala antes de seguir.');
+  mal.focus();
+  return true;
+}
+
 function cambiarFecha(f) {
   if (!esFecha(f)) return;
+  if (hayMalEscrita()) {
+    const campo = $('dia-fecha');
+    if (campo) campo.value = fecha;
+    return;
+  }
   fecha = f;
   paso = 1;
   pintarDia();
@@ -474,6 +489,7 @@ export function prepararDia() {
 
     const boton = e.target.closest('.pasos button, [data-paso-ir]');
     if (boton) {
+      if (hayMalEscrita()) return;
       paso = +(boton.dataset.paso || boton.dataset.pasoIr);
       pintarPanel();
       window.scrollTo(0, 0);
