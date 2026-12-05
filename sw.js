@@ -4,7 +4,7 @@
 // Solo se tocan las cachés de esta app (empiezan por PREFIJO): en el mismo github.io puede haber
 // otras apps (la de Luque, por ejemplo) con sus propias cachés.
 const PREFIJO = 'caja-dona-mencia-v';
-const CACHE = `${PREFIJO}16`;
+const CACHE = `${PREFIJO}17`;
 // Solo las peticiones de la ruta de esta app (no las de otras apps del mismo origen)
 const RUTA = self.registration?.scope || new URL('./', self.location.href).href;
 const ARCHIVOS = [
@@ -28,6 +28,7 @@ const ARCHIVOS = [
   'js/nucleo/dictado.js',
   'js/nucleo/fechas.js',
   'js/nucleo/productos.js',
+  'js/nucleo/habituales.js',
   'js/nucleo/copia.js',
   'js/nucleo/numeros.js',
   'js/nucleo/cuadre.js',
