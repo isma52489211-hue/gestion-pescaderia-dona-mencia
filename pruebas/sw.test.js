@@ -19,14 +19,14 @@ function montar(cachesIniciales) {
 const evento = () => { let p; return { e: { waitUntil: (x) => { p = x; }, respondWith: (x) => { p = x; } }, fin: () => p }; };
 
 test('al actualizar se borran solo las cachés viejas de Doña Mencía (Luque y otras se conservan)', async () => {
-  const { almacen, oyentes } = montar({ 'caja-dona-mencia-v15': {}, 'caja-dona-mencia-v3': {}, 'caja-luque-v9': {}, 'otra-app': {}, 'caja-dona-mencia-copia': {} });
+  const { almacen, oyentes } = montar({ 'caja-dona-mencia-v17': {}, 'caja-dona-mencia-v3': {}, 'caja-luque-v9': {}, 'otra-app': {}, 'caja-dona-mencia-copia': {} });
   const { e, fin } = evento(); oyentes.activate(e); await fin();
   assert.deepEqual([...almacen.keys()].sort(), ['caja-dona-mencia-copia', 'caja-luque-v9', 'otra-app']);
 });
 
 test('sin conexión, la navegación usa el index.html de su ruta, no el de otra caché', async () => {
   const propio = `${BASE}index.html`;
-  const { oyentes } = montar({ 'caja-dona-mencia-v17': { [propio]: 'INDEX DOÑA MENCÍA' }, 'caja-luque-v9': { 'https://ejemplo.github.io/gestion-pescaderia-luque/index.html': 'INDEX LUQUE', [`${BASE}pagina`]: 'AJENA' } });
+  const { oyentes } = montar({ 'caja-dona-mencia-v18': { [propio]: 'INDEX DOÑA MENCÍA' }, 'caja-luque-v9': { 'https://ejemplo.github.io/gestion-pescaderia-luque/index.html': 'INDEX LUQUE', [`${BASE}pagina`]: 'AJENA' } });
   const { e, fin } = evento();
   oyentes.fetch({ ...e, request: { method: 'GET', url: `${BASE}pagina`, mode: 'navigate' } });
   assert.equal(await fin(), 'INDEX DOÑA MENCÍA');

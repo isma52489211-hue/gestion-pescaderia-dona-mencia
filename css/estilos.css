@@ -47,16 +47,12 @@ strong { font-weight: 900; }
 
 /* ---------- Cabecera ---------- */
 
-.cabecera { background: var(--azul); color: var(--blanco); padding: 8px 24px 16px; }
-.cabecera-in { max-width: 1080px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
-.logo-marco { width: 300px; height: 100px; overflow: hidden; flex: none; }
-.logo-marco img { display: block; width: 400px; height: auto; }
-.tienda { display: flex; flex-direction: column; text-align: right; }
-.dato-etiqueta { font-family: var(--letra-dato); font-weight: 700; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }
-
-@media (max-width: 599px) {
-  .tienda { text-align: left; flex-direction: row; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
-}
+.cabecera { background: var(--azul); color: var(--blanco); padding: 8px 16px; }
+.cabecera-in { max-width: 1080px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.logo-marco { width: clamp(104px, 30vw, 154px); flex: none; }
+.logo-marco img { display: block; width: 100%; height: auto; }
+.tienda { display: flex; flex-direction: column; text-align: right; line-height: 1.15; font-size: 13px; }
+.dato-etiqueta { font-weight: 900; font-size: 16px; }
 
 /* ---------- Navegación ---------- */
 
@@ -92,7 +88,15 @@ strong { font-weight: 900; }
 main { max-width: 1080px; margin: 0 auto; padding: 24px 24px 120px; }
 @media (min-width: 900px) { main { padding: 40px 48px 64px; } }
 
-.sobretitulo { font-family: var(--letra-dato); font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); margin-bottom: 4px; }
+.dia-operativo {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 16px; padding: 10px 12px; margin: 0 0 16px;
+  background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio);
+}
+.dia-operativo p { margin: 0; font-size: 14px; color: var(--suave); }
+.dia-operativo strong { color: var(--tinta); }
+.dia-operativo .btn { white-space: normal; }
+#dia-panel:focus, #dia-habituales summary:focus { outline: 2px solid var(--coral); outline-offset: 3px; }
 
 .tarjeta {
   background: var(--blanco);
@@ -181,11 +185,6 @@ input.num { font-family: var(--letra-dato); font-weight: 700; font-size: 18px; t
 .linea-producto small { font-size: 14px; color: var(--suave); }
 .linea-producto small.en-ojo { color: var(--sobra); font-weight: 900; }
 
-/* ---------- Plan de construcción ---------- */
-
-.pasos-obra { list-style: none; margin: 0; padding: 0; }
-.paso-obra { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--borde); }
-.paso-obra:first-child { border-top: 0; }
 .paso-num {
   flex: none; width: 32px; height: 32px; display: grid; place-items: center;
   border: 2px solid var(--azul); border-radius: 50%;
@@ -193,11 +192,6 @@ input.num { font-family: var(--letra-dato); font-weight: 700; font-size: 18px; t
 }
 .paso-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .paso-txt small { font-size: 14px; color: var(--suave); }
-.paso-obra .etiqueta { color: var(--suave); }
-.paso-obra.hecho .paso-num { background: var(--azul); color: var(--blanco); }
-.paso-obra.hecho .etiqueta { color: var(--ok); }
-.paso-obra.siguiente .etiqueta { color: var(--azul); background: var(--azul-claro); }
-
 /* ---------- Avisos ---------- */
 
 .aviso {
