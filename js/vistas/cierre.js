@@ -311,9 +311,25 @@ export function actualizarCierre(fecha) {
       faltan.innerHTML = `${revisar}<div class="aviso">${ICONO.lista}<div><strong>Para terminar falta:</strong>${e.faltan.map((f) => `<p>${textoFalta(f)}</p>`).join('')}</div></div>`;
     }
   }
+  // Una casilla mal escrita no se guarda: lo guardado es el último valor bueno, que puede estar a medias.
+  // Mientras haya alguna, no se puede terminar (se firmaría un importe que no es el que se ve).
+  const malEscritas = casillasMalEscritas();
+  if (faltan && !e.cerrado && malEscritas.length) {
+    faltan.insertAdjacentHTML('afterbegin', `<div class="aviso">${ICONO.alerta}<div><strong>Hay casillas mal escritas</strong><p>Corrige: ${malEscritas.map(escapar).join(', ')}. Mientras tanto no se puede terminar, porque lo guardado no es lo que se ve.</p></div></div>`);
+  }
   const boton = $('cierre-terminar');
-  if (boton) boton.disabled = !e.listo;
+  if (boton) boton.disabled = !e.listo || malEscritas.length > 0;
   return e;
+}
+
+// Nombre de las casillas del cierre que están mal escritas (y por eso no se han guardado)
+function casillasMalEscritas() {
+  const form = $('cierre-form');
+  if (!form) return [];
+  return [...form.querySelectorAll('[aria-invalid="true"]')].map((x) => {
+    const etiqueta = x.getAttribute('aria-label') || x.closest('label')?.childNodes[0]?.textContent || 'una casilla';
+    return etiqueta.trim();
+  });
 }
 
 export function pintarCierre(contenedor, fecha) {
@@ -384,7 +400,8 @@ export function prepararCierre(vista, fechaDe, alCambiar, repintar) {
       const valor = texto ? aCentimos(texto) : null;
       const mal = !!texto && valor == null;
       $(`e-${i.dataset.caja}`).hidden = !mal;
-      if (mal) return;
+      if (mal) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
+      if (mal) return actualizarCierre(fecha);
       const habiaDesglose = !!estado.dias[fecha]?.caja?.desglose;
       ponerCaja(estado.dias, fecha, i.dataset.caja, valor);
       guardado();
@@ -409,7 +426,7 @@ export function prepararCierre(vista, fechaDe, alCambiar, repintar) {
       });
       if (mal) {
         $('cierre-desglose-total').textContent = 'Escribe solo números enteros: cuántos billetes o monedas hay.';
-        return;
+        return actualizarCierre(fecha);
       }
       ponerDesglose(estado.dias, fecha, desglose);
       guardado();
@@ -559,6 +576,7 @@ export function prepararCierre(vista, fechaDe, alCambiar, repintar) {
       const e2 = estadoCierre(estado.dias, estado.productos, fecha);
       const revisar = e2.sobraDeMas.length ? `Ojo: de ${e2.sobraDeMas.join(', ')} sobra más de lo que se trajo.\n\n` : '';
       if (!confirm(`${revisar}¿Terminar el cierre?\n\nDespués ya no se podrá cambiar nada de este día sin reabrirlo.`)) return;
+      if (casillasMalEscritas().length) return avisar('Hay casillas mal escritas: corrígelas antes de terminar.');
       const r = terminarCierre(estado.dias, estado.productos, fecha, horaActual());
       if (r.error) return avisar('Falta algún dato: revisa la lista.');
       if (guardado()) {

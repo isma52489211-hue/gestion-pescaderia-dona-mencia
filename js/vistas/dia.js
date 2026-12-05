@@ -548,7 +548,11 @@ export function prepararDia() {
       const valor = texto ? aCentimos(texto) : null;
       const mal = !!texto && valor == null;
       $('e-fondo').hidden = !mal;
-      if (mal) return;
+      if (mal) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
+      if (mal) {
+        if (paso === 2) actualizarCierre(fecha);
+        return;
+      }
       ponerFondo(estado.dias, fecha, valor);
       comprobarGuardado(guardar());
       if (paso === 2) actualizarCierre(fecha);
