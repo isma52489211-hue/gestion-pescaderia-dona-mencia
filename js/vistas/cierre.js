@@ -11,7 +11,7 @@ import {
   ponerSobra, sobraDe, ponerSalida, quitarSalida, cambiarMomentoSalida, productosConOrdenDudoso, ponerMovimiento, quitarMovimiento,
   ponerCaja, ponerDesglose, totalDesglose, estadoCierre, terminarCierre, reabrirCierre,
 } from '../nucleo/cierre.js';
-import { aCentimos, aMilesimas, aUnidades, fmtEuros, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
+import { aCentimos, textoErrorImporte, aMilesimas, aUnidades, fmtEuros, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
 import { hoyISO, horaActual, fechaCorta } from '../nucleo/fechas.js';
 import { congeladosDelDia, lineaCongelado, ponerQueda, ponerSinVenta, sinStockDePartida } from '../nucleo/congelado.js';
 
@@ -417,6 +417,7 @@ export function prepararCierre(vista, fechaDe, alCambiar, repintar) {
       const valor = texto ? aCentimos(texto) : null;
       const mal = !!texto && valor == null;
       $(`e-${i.dataset.caja}`).hidden = !mal;
+      if (mal) $(`e-${i.dataset.caja}`).textContent = textoErrorImporte(texto);
       if (mal) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
       if (mal) return actualizarCierre(fecha);
       const habiaDesglose = !!estado.dias[fecha]?.caja?.desglose;
@@ -520,7 +521,7 @@ export function prepararCierre(vista, fechaDe, alCambiar, repintar) {
       const leer = (c) => form.querySelector(`[data-movimiento="${c}"]`).value.trim();
       const texto = leer('importe');
       const importe = texto ? aCentimos(texto) : null;
-      if (texto && importe == null) return mostrar('El importe está mal escrito. Escribe, por ejemplo, 12,50.');
+      if (texto && importe == null) return mostrar(textoErrorImporte(texto));
       const r = ponerMovimiento(estado.dias, fecha, { tipo: leer('tipo'), importe, concepto: leer('concepto'), hora });
       if (r.error) return mostrar(ERRORES[r.error]);
       if (!guardado()) return;

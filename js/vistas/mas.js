@@ -8,7 +8,7 @@ import {
   TIPOS, normalizar, revisarProducto, hayErrores, crearProducto, cambiarProducto,
   gananciaPorUnidad, activos, archivados, estadoCatalogo, catalogoDeLuque,
 } from '../nucleo/productos.js';
-import { aCentimos, aNumero, aMilesimas, aUnidades, fmtEuros, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
+import { aCentimos, textoErrorImporte, aNumero, aMilesimas, aUnidades, fmtEuros, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
 
 let version = '';
 let pagina = 'menu'; // 'menu' | 'productos'
@@ -164,7 +164,8 @@ function leerFicha() {
     const texto = $(id).value.trim();
     if (!texto) return null;
     const n = convertir(texto);
-    if (n == null) errores[campo] = campo === 'stockIdeal' && $('f-unidad').value === 'ud' ? 'Escribe un número entero de unidades, por ejemplo 10.' : 'Escribe solo un número, por ejemplo 12,90.';
+    if (n == null && convertir === aCentimos) errores[campo] = textoErrorImporte(texto);
+    else if (n == null) errores[campo] = campo === 'stockIdeal' && $('f-unidad').value === 'ud' ? 'Escribe un número entero de unidades, por ejemplo 10.' : 'Escribe solo un número, por ejemplo 12,90.';
     return n;
   };
   const datos = {

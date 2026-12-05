@@ -7,7 +7,7 @@ import {
   lineaGenero, tieneGenero, ponerDato, ponerFondo, avisosLinea, ventaPosible, resumenGenero, esHabitual, borrarDia,
   precioActual, revisarCambio, ponerCambio, quitarCambio, cambiarMomentoCambio,
 } from '../nucleo/dia.js';
-import { aCentimos, aMilesimas, aUnidades, fmtEuros, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
+import { aCentimos, textoErrorImporte, aMilesimas, aUnidades, fmtEuros, fmtKg, fmtUnidades, centimosATexto, milesimasATexto } from '../nucleo/numeros.js';
 import { hoyISO, sumarDias, esFecha, fechaLarga, fechaCorta, abreEseDia } from '../nucleo/fechas.js';
 import { estadoCierre } from '../nucleo/cierre.js';
 import { esCongelado, lineaCongelado, ponerLlegada } from '../nucleo/congelado.js';
@@ -130,7 +130,9 @@ function actualizarFila(fila) {
   const avisos = avisosLinea(estado.dias, p, fecha);
   if (mal) {
     nota.className = 'fg-nota mal';
-    nota.textContent = 'Hay un número mal escrito: ese dato no se ha guardado. Escribe solo números, por ejemplo 12,90.';
+    nota.textContent = mal.dataset.campo && mal.dataset.campo !== 'inicio'
+      ? `${textoErrorImporte(mal.value)} Ese dato no se ha guardado.`
+      : 'Hay un número mal escrito: ese dato no se ha guardado. Escribe solo números, por ejemplo 12,90.';
   } else if (avisos.length) {
     nota.className = 'fg-nota ojo';
     nota.textContent = avisos.map(textoAviso).join(' · ');
@@ -231,7 +233,7 @@ function guardarCambio(form) {
   if (tq && quedaban == null) {
     return mostrar(porUnidades(p) ? 'Las unidades tienen que ser un número entero, por ejemplo 12.' : 'Los kilos están mal escritos. Escribe solo números, por ejemplo 4,5.');
   }
-  if (tp && pvp == null) return mostrar('El precio está mal escrito. Escribe solo números, por ejemplo 9,90.');
+  if (tp && pvp == null) return mostrar(textoErrorImporte(tp));
 
   const to = leer('orden');
   const orden = to ? Number(to) : null;
@@ -565,6 +567,7 @@ export function prepararDia() {
       const valor = texto ? aCentimos(texto) : null;
       const mal = !!texto && valor == null;
       $('e-fondo').hidden = !mal;
+      if (mal) $('e-fondo').textContent = textoErrorImporte(texto);
       if (mal) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
       if (mal) {
         if (paso === 2) actualizarCierre(fecha);

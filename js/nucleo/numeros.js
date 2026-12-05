@@ -17,9 +17,38 @@ export function aNumero(texto) {
   return Number.isFinite(n) ? n : null;
 }
 
+// ---------- Dinero ----------
+// En euros no se adivina lo que se quiso escribir:
+//   «1250», «1250,50», «1.250,50», «12.50», «12,50»  → valen
+//   «1.250» o «1,250» (un solo separador y 3 cifras detrás) → AMBIGUO: ¿mil doscientos cincuenta
+//   o uno con veinticinco? No se guarda; hay que escribirlo sin dudas.
+//   más de dos decimales, separadores mal puestos, negativos → mal escrito (ni se redondea ni vale 0)
+// (Los kilos no cambian: «1,250» sigue siendo 1,25 kg.)
+
+export const MENSAJE_AMBIGUO = 'Importe ambiguo. Si querías poner mil doscientos cincuenta euros, escribe 1250 o 1250,00';
+
+// Devuelve { valor } (céntimos, o null si está vacío) o { error: 'ambiguo' | 'mal' }
+export function revisarImporte(texto) {
+  const t = String(texto ?? '').trim().replace(/\s|€/g, '');
+  if (!t) return { valor: null };
+  let entero;
+  let decimales = '';
+  if (/^\d+$/.test(t)) entero = t;
+  else if (/^\d+[.,]\d{3}$/.test(t)) return { error: 'ambiguo' };
+  else if (/^\d*[.,]\d{0,2}$/.test(t) && /\d/.test(t)) [entero, decimales] = t.split(/[.,]/);
+  else if (/^\d{1,3}(\.\d{3})+,\d{0,2}$/.test(t)) [entero, decimales] = [t.split(',')[0].replace(/\./g, ''), t.split(',')[1]];
+  else return { error: 'mal' };
+  return { valor: Number(entero || '0') * 100 + Number((decimales + '00').slice(0, 2)) };
+}
+
+// El texto de error para una casilla de dinero mal escrita
+export const textoErrorImporte = (texto) => (revisarImporte(texto).error === 'ambiguo'
+  ? MENSAJE_AMBIGUO
+  : 'Escribe solo un número, por ejemplo 150 o 12,50 (como mucho dos decimales).');
+
 export function aCentimos(texto) {
-  const n = aNumero(texto);
-  return n == null ? null : Math.round(n * 100);
+  const r = revisarImporte(texto);
+  return r.error ? null : r.valor;
 }
 
 export function aMilesimas(texto) {
