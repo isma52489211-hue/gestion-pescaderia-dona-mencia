@@ -87,3 +87,14 @@ export function filasApertura(estado,fecha){
   }
   return [...res.values()].sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
 }
+
+// Solo lo dictado para la fecha. Sin existencias locales, objetivos ni arrastres.
+export function filasPrevias(lista,parte,fecha){
+  if(!esFecha(fecha)||new Date(fecha).toISOString().slice(0,10)!==fecha||parte?.fecha!==fecha)throw Error('Fecha incorrecta.');
+  const catalogo=validarLista(lista,'inventario_inicial'),totales=validarLista(parte,'apertura');
+  for(const [k,l] of totales)if(catalogo.get(k)?.unidad!==l.unidad)throw Error('Revisa el formato de '+l.producto);
+  return [...catalogo].map(([k,l])=>{
+    const t=totales.get(k);
+    return {nombre:l.producto,unidad:l.unidad,valor:t?Math.round(t.cantidad*1000):null,origen:t?'Tras reponer':'Sin recuento'};
+  }).sort((a,b)=>Number(a.valor==null)-Number(b.valor==null)||a.nombre.localeCompare(b.nombre,'es'));
+}

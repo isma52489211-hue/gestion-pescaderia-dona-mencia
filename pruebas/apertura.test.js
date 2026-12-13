@@ -51,3 +51,17 @@ test('cantidad sin precio se muestra sin inventar precio, el cuadre monetario qu
  ponerQueda(s.dias,s.productos[0],f,3000);s.dias[f].caja={contado:0,fondo:0,tarjeta:0,bizum:0};
  assert.equal(cuadreDeUnDia(s.dias,s.productos,f).completo,false);
 });
+
+import { filasPrevias } from '../js/nucleo/apertura.js';
+test('la previa distingue cero, kilos y pendientes sin tomar cantidades del inventario',()=>{
+  const b={producto:'Producto B',unidad:'kg'},c={...l,producto:'Producto C',cantidad:9,objetivo:10};
+  const inv={...lista,lineas:[c,b,l]},a=parte(g,0);
+  a.lineas.push({...b,cantidad:1.275});
+  const antes=structuredClone([inv,a]);
+  assert.deepEqual(filasPrevias(inv,a,g).map(x=>x.valor),[0,1275,null]);
+  assert.deepEqual([inv,a],antes);
+  assert.throws(()=>filasPrevias(inv,a,f));
+  assert.throws(()=>filasPrevias(inv,{...a,tienda:'LU'},g));
+  assert.throws(()=>filasPrevias(inv,{...a,lineas:[{...b,unidad:'ud',cantidad:1}]},g));
+  assert.throws(()=>filasPrevias(inv,{...a,lineas:[...a.lineas,...a.lineas]},g));
+});

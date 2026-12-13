@@ -1,16 +1,16 @@
 import { estado, guardar } from '../datos/almacen.js';
-import { aplicarApertura, filasApertura, validarLista, yaContando } from '../nucleo/apertura.js';
+import { filasPrevias, aplicarApertura, filasApertura, validarLista, yaContando } from '../nucleo/apertura.js';
 import { solicitar, abrir, BUZON } from '../nucleo/enlace.js';
-import { hoyISO, fechaLarga, sumarDias, abreEseDia } from '../nucleo/fechas.js';
+import { esFecha, hoyISO, fechaLarga, sumarDias, abreEseDia } from '../nucleo/fechas.js';
 import { fmtKg,fmtUnidades } from '../nucleo/numeros.js';
 import { datosVacios } from '../nucleo/copia.js';
 import { escapar as esc } from '../ui.js';
 
 const llave='cdm.apertura.sesion';
 let aviso='';
-export async function pedirApertura(modo='activar'){
+export async function pedirApertura(modo='activar',fecha=hoyISO()){
   if(!navigator.onLine)throw Error('Conéctate para consultar a Pillín.');
-  const s=await solicitar(hoyISO());
+  const s=await solicitar(fecha);
   sessionStorage.setItem(llave,JSON.stringify({...s,modo}));
   location.replace(BUZON+'?vista=apertura&dia='+s.fecha+'&recibir='+s.publica);
 }
@@ -31,17 +31,41 @@ function ensayo(lista){
   vista.innerHTML='<section class="tarjeta ap"><b class="ap-sello">SIMULACIÓN · DOÑA MENCÍA</b><h1>Inicio de jornada</h1><p>'+esc(fechaLarga(fecha))+'</p><h2>Congelado de apertura</h2><p>Solo para probar · Cinco por producto. No se guarda nada en caja.</p>'+listado(filasApertura(prueba,fecha))+'<a class="btn primario" href="./">Salir de la prueba</a></section>';
   document.body.replaceChildren(vista);
 }
+function mostrarPrevia(fecha,datos){
+  const valida=esFecha(fecha)&&new Date(fecha).toISOString().slice(0,10)===fecha;
+  const filas=datos?filasPrevias(datos.lista,datos.apertura,fecha):[];
+  const n=filas.filter(f=>f.valor!=null).length;
+  const vista=document.createElement('main');
+  vista.className='ap-demo';
+  const enlace=valida?'?previa='+fecha:'';
+  if(valida)history.replaceState(null,'',location.pathname+enlace);
+  vista.innerHTML='<section class="tarjeta ap"><b class="ap-sello">VISTA PREVIA · DOÑA MENCÍA</b>'+
+    '<h1>Congelado de apertura</h1>'+(valida?'<h2>'+esc(fechaLarga(fecha))+'</h2>':'')+
+    '<p>Solo consulta. La caja y las existencias siguen igual.</p>'+
+    (datos?'<p><strong>'+n+' de '+filas.length+' con recuento</strong> · Revisión '+datos.apertura.revision+'</p>'+
+      (filas.length?listado(filas):'<p>El catálogo está vacío.</p>'):
+      '<p class="ap-alerta">No se pudo consultar la apertura. Comprueba la fecha y la conexión.</p>')+
+    (valida?'<a class="btn primario" href="'+enlace+'">Actualizar vista previa</a>':'')+
+    '<a class="btn secundario" href="?dia='+hoyISO()+'">Volver a hoy</a></section>';
+  document.body.replaceChildren(vista);
+}
 export async function iniciarApertura(){
   const q=new URLSearchParams(location.search);
   const hoy=hoyISO();
+  let previa=q.get('previa')??(q.get('apertura')>hoy?q.get('apertura'):null);
   let prueba=q.get('prueba')==='congelado';
   try{
     if(location.hash.startsWith('#apertura=')){
       const sobre=location.hash.slice(10);
       history.replaceState(null,'',location.pathname);
       const s=JSON.parse(sessionStorage.getItem(llave));sessionStorage.removeItem(llave);
+      previa=s?.modo==='previa'?s.fecha:null;
       prueba=s?.modo==='prueba';
       const datos=await abrir(s,sobre);
+      if(previa!=null){
+        mostrarPrevia(previa,datos.fallo?null:datos);
+        return true;
+      }
       if(datos.fallo||datos.fecha!==hoy)throw Error('No se pudo comprobar la apertura de hoy.');
       if(prueba){ensayo(datos.lista);return true}
       const copia=aplicarApertura(estado,datos.lista,datos.apertura,hoy);
@@ -49,6 +73,10 @@ export async function iniciarApertura(){
       const antes={...estado};Object.assign(estado,copia);
       if(!guardar()){Object.assign(estado,antes);throw Error('No se pudo guardar. Vuelve a abrir la app.')}
       return false;
+    }
+    if(previa!=null){
+      if(!esFecha(previa)||new Date(previa).toISOString().slice(0,10)!==previa)throw Error('Fecha incorrecta.');
+      await pedirApertura('previa',previa);return true;
     }
     if(prueba){await pedirApertura('prueba');return true}
     if(location.hash||q.has('vista')||q.has('dia')||yaContando(estado.dias[hoy]))return false;
@@ -58,6 +86,7 @@ export async function iniciarApertura(){
       await pedirApertura('diaria');return true;
     }
   }catch(e){
+    if(previa!=null){mostrarPrevia(previa,null);return true}
     aviso='No se actualizó el congelado. '+(e.name==='Error'?e.message:'Comprueba la conexión y vuelve a intentarlo.');
     if(prueba){
       document.body.innerHTML='<main class="ap-demo"><section class="tarjeta"><h1>Prueba de apertura</h1><p>'+esc(aviso)+'</p><a href="?prueba=congelado">Volver a probar</a></section></main>';
@@ -67,6 +96,9 @@ export async function iniciarApertura(){
   return false;
 }
 export function pintarApertura(fecha){
+  if(fecha>hoyISO()&&esFecha(fecha)&&!estado.dias[fecha]?.cerrado){
+    return '<section class="tarjeta ap"><h2>Congelado de apertura</h2><p>Consulta lo que Pillín ha guardado para el '+esc(fechaLarga(fecha))+'.</p><a class="btn primario" href="?previa='+fecha+'">Ver recuento de Pillín</a></section>';
+  }
   const filas=filasApertura(estado,fecha),a=estado.ajustes.inicioPillin;
   const hoy=fecha===hoyISO(),activa=estado.ajustes.aperturaDiaria;
   const mensajes=hoy?[aviso,...(a?.fecha===fecha?a.avisos:[])].filter(Boolean):[];
