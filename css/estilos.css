@@ -470,3 +470,19 @@ h2 .paso-num { display: inline-grid; vertical-align: middle; margin: -4px 6px 0 
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* Reparto preparado por voz */
+.rp {border-top:4px solid #22326a}
+.rp-top span {font-size:1.15rem;display:flex;align-items:center;gap:8px;font-weight:900;color:#22326a}
+.rp-top svg {width:26px;height:26px;color:#b13f47}
+.rp p,.rp small {display:block;color:#465577;line-height:1.45;font-size:.95rem;margin:10px 0}
+.rp .primario {width:100%;min-height:48px}
+.rp summary,.rp-link {cursor:pointer;color:#22326a;font-weight:900;padding:12px 0;min-height:44px}
+.rp-link {border:none;background:none;text-decoration:underline;font-size:1rem}
+.rp details {margin-top:5px}
+.rp-linea {display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #dfe4f1;font-variant-numeric:tabular-nums}
+.rp-linea b {overflow-wrap:anywhere;min-width:0}
+.rp input {width:100%;min-width:0}
+.rp label {margin:8px 0}
+.rp-error {color:#9e2439;font-weight:900;margin:8px 0}
+@media(max-width:440px){.rp-linea {grid-template-columns:1fr auto;gap:4px}.rp-linea b {grid-column:span 2}}

@@ -106,7 +106,7 @@ export function lineaCongelado(dias, producto, fecha) {
     pendientesAntes: diasPendientesAntes(dias, producto, fecha),
     salidas,
     pvp: c.pvp ?? producto.pvp ?? null,
-    coste: c.coste ?? producto.coste ?? null,
+    coste: c.desdeReparto ? (c.coste ?? null) : c.coste ?? producto.coste ?? null,
   };
 }
 
@@ -152,7 +152,7 @@ export function fijarPreciosCongelado(dias, productos, fecha) {
     const todos = (dias[fecha].congelado ||= {});
     const c = (todos[p.id] ||= {});
     if (c.pvp == null && p.pvp != null) c.pvp = p.pvp;
-    if (c.coste == null && p.coste != null) c.coste = p.coste;
+    if (!c.desdeReparto && c.coste == null && p.coste != null) c.coste = p.coste;
   }
 }
 

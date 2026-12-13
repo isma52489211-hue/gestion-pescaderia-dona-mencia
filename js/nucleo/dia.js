@@ -49,7 +49,7 @@ export function lineaGenero(dias, producto, fecha) {
   return {
     inicio: propio.inicio ?? null,
     pvp: propio.pvp ?? valorPropuesto(dias, producto, fecha, 'pvp'),
-    coste: propio.coste ?? valorPropuesto(dias, producto, fecha, 'coste'),
+    coste: propio.desdeReparto ? (propio.coste ?? null) : propio.coste ?? valorPropuesto(dias, producto, fecha, 'coste'),
     cambios: propio.cambios || [],
     mermaPct: propio.mermaPct ?? producto.mermaPct ?? 0,
   };
@@ -71,7 +71,7 @@ export function ponerDato(dias, producto, fecha, campo, valor) {
   // así, si mañana cambia el precio, el día de hoy no se mueve.
   if (campo === 'inicio' && linea.inicio > 0) {
     for (const c of ['pvp', 'coste']) {
-      if (linea[c] == null) {
+      if (linea[c] == null && !(c === 'coste' && linea.desdeReparto)) {
         const v = valorPropuesto(dias, producto, fecha, c);
         if (v != null) linea[c] = v;
       }
@@ -98,7 +98,7 @@ export function fijarPreciosGenero(dias, productos, fecha) {
     if (!tieneGenero(dias, p, fecha)) continue;
     const linea = dias[fecha].genero[p.id];
     for (const c of ['pvp', 'coste']) {
-      if (linea[c] == null) {
+      if (linea[c] == null && !(c === 'coste' && linea.desdeReparto)) {
         const v = valorPropuesto(dias, p, fecha, c);
         if (v != null) linea[c] = v;
       }

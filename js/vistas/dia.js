@@ -1,3 +1,4 @@
+import { pintarBuzon } from './buzon.js';
 // Sección «Día»: el género con el que se empieza, el cierre y el cuadre.
 
 import { $, ICONO, escapar, avisar, comprobarGuardado } from '../ui.js';
@@ -348,7 +349,7 @@ function tarjetaCongelado() {
 
 function panelHabituales() {
   const familia = { fresco: 'Pescado, calamar y sepia', gordo: 'Bacalao', marisco: 'Marisco' };
-  return `<details class="tarjeta otros" id="dia-habituales"${delGenero().length ? '' : ' open'}>
+  return `<details class="tarjeta otros" id="dia-habituales">
     <summary><strong>Habituales</strong> (${HABITUALES.length})</summary>
     <p class="ayuda">Toca un producto para saltar a sus kilos. Nada cuenta en el día hasta que apuntes la cantidad. Revisa el precio y el coste antes de cerrar.</p>
     ${TIPOS_GENERO.map((tipo) => `<p><strong>${familia[tipo]}</strong></p><div class="acciones">${HABITUALES.map((p, i) =>
@@ -409,6 +410,7 @@ function panelGenero() {
   return `${cerrado ? `<div class="aviso ok">${ICONO.ok}
       <div><strong>Cierre terminado a las ${escapar(cerrado.hora)}</strong><p>El género de este día ya no se puede cambiar. Si hay que corregir algo, reabre el cierre en el paso 2.</p></div>
       <button type="button" class="btn secundario" data-paso-ir="2">Ir al cierre</button></div>` : ''}
+    ${cerrado ? '' : '<section class="tarjeta rp" id="buzon" aria-label="Reparto de Pillín"></section>'}
     <section class="tarjeta">
       <h2>Para empezar el día</h2>
       <div class="rejilla">
@@ -420,9 +422,7 @@ function panelGenero() {
           <input type="search" id="dia-buscar" placeholder="Ej.: merluza" autocomplete="off">
         </label>
       </div>
-      <p class="ayuda">Apunta los kilos con los que empieza cada producto. El precio y el coste salen con los del último día: cámbialos solo si hoy son otros. Se guarda solo, mientras escribes.</p>
-      <p class="ayuda">Si a mitad del día subes o bajas un precio, pulsa <strong>Cambiar precio</strong> en ese producto y pesa lo que queda en el mostrador. Así la caja sigue cuadrando.</p>
-      ${cerrado ? '' : `<p class="ayuda"><strong>Para no teclear:</strong> dicta el género o cópialo de otro día y luego ajusta con − y +.</p>${botonesRapido()}`}
+      ${cerrado ? '' : `<details class="otros"><summary>Introducir género a mano o por dictado</summary><p class="ayuda">También puedes copiar otro día. Comprueba los precios y costes propuestos antes del cierre.</p>${botonesRapido()}</details>`}
     </section>
     <div id="rapido"></div>
     ${cerrado ? '' : panelHabituales()}
@@ -492,6 +492,7 @@ function pintarPanel() {
   }
 
   $('dia-panel').innerHTML = panelGenero();
+  if (!estado.dias[fecha]?.cerrado) pintarBuzon($('buzon'),fecha,()=>{pintarDia();window.scrollTo(0,0)},hayMalEscrita);
   if (!$('dia-cifras')) {
     pintarEstadoPasos();
     return;
@@ -632,6 +633,7 @@ export function prepararDia() {
       if (!estado.dias[fecha]) return avisar('Este día no tiene nada apuntado.');
       if (!confirm(`¿Borrar todo lo apuntado el ${fechaCorta(fecha)}?\n\nNo se puede deshacer.`)) return;
       if (!borrarDia(estado.dias, fecha)) return avisar('Este día tiene el cierre terminado: reábrelo antes de borrarlo.');
+      if(estado.ajustes.recepciones) delete estado.ajustes.recepciones[fecha];
       if (comprobarGuardado(guardar())) {
         pintarDia();
         avisar('Día borrado.');

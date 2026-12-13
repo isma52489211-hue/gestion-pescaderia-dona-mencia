@@ -1,3 +1,5 @@
+import { leerRetorno } from './vistas/buzon.js';
+import { esFecha } from './nucleo/fechas.js';
 // Caja Doña Mencía — Pescaderías Adolfo
 // Arranque de la app, navegación entre secciones.
 
@@ -8,7 +10,7 @@ import { pintarDia, prepararDia, irAlDia } from './vistas/dia.js';
 import { pintarCongelado, prepararCongelado } from './vistas/congelado.js';
 import { pintarResumen, prepararResumen } from './vistas/resumen.js';
 
-export const VERSION = '0.9.9';
+export const VERSION = '0.10.0';
 
 // ---------- Navegación ----------
 
@@ -49,6 +51,12 @@ document.addEventListener('click', (e) => {
 
 // ---------- Arranque ----------
 
+const retorno=await leerRetorno();
+const destino=retorno||new URLSearchParams(location.search).get('dia');
+if(esFecha(destino)&&new Date(destino).toISOString().slice(0,10)===destino){
+  irAlDia(destino);
+  if(!retorno)history.replaceState(null,'',location.pathname);
+}
 prepararMas();
 prepararDia();
 prepararCongelado();
