@@ -1,3 +1,4 @@
+import { leerCongelado } from './vistas/inventario.js';
 import { leerRetorno } from './vistas/buzon.js';
 import { esFecha } from './nucleo/fechas.js';
 // Caja Doña Mencía — Pescaderías Adolfo
@@ -10,7 +11,7 @@ import { pintarDia, prepararDia, irAlDia } from './vistas/dia.js';
 import { pintarCongelado, prepararCongelado } from './vistas/congelado.js';
 import { pintarResumen, prepararResumen } from './vistas/resumen.js';
 
-export const VERSION = '0.10.0';
+export const VERSION = '0.11.0';
 
 // ---------- Navegación ----------
 
@@ -51,6 +52,7 @@ document.addEventListener('click', (e) => {
 
 // ---------- Arranque ----------
 
+const congelado=await leerCongelado()||new URLSearchParams(location.search).get('vista')==='congelado';
 const retorno=await leerRetorno();
 const destino=retorno||new URLSearchParams(location.search).get('dia');
 if(esFecha(destino)&&new Date(destino).toISOString().slice(0,10)===destino){
@@ -62,7 +64,7 @@ prepararDia();
 prepararCongelado();
 prepararResumen();
 protegerDatos();
-mostrarVista('dia');
+mostrarVista(congelado?'congelado':'dia');
 
 // Instalable en el móvil y usable sin conexión
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

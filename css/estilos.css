@@ -486,3 +486,8 @@ h2 .paso-num { display: inline-grid; vertical-align: middle; margin: -4px 6px 0 
 .rp label {margin:8px 0}
 .rp-error {color:#9e2439;font-weight:900;margin:8px 0}
 @media(max-width:440px){.rp-linea {grid-template-columns:1fr auto;gap:4px}.rp-linea b {grid-column:span 2}}
+#inv ul {list-style:none;padding:0;margin:8px 0}
+#inv li {padding:10px 0;border-bottom:1px solid #dfe4f1;overflow-wrap:anywhere}
+#inv li span,#inv li small {display:block;margin:4px 0}
+#inv details li small {color:#963d29;font-weight:900}
+#inv button {width:100%;margin-top:12px}

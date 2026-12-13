@@ -1,3 +1,4 @@
+import { pintarInventario } from './inventario.js';
 // Sección «Congelado»: lo que hay en la tienda, lo que hay que reponer y la lista para el almacén.
 
 import { $, ICONO, escapar, avisar, comprobarGuardado } from '../ui.js';
@@ -50,10 +51,11 @@ export function pintarCongelado() {
   const vista = $('vista-congelado');
 
   if (!lista.length) {
-    vista.innerHTML = `<h1>Congelado</h1>
+    vista.innerHTML = `<h1>Congelado</h1><section id="inv" class="tarjeta rp"></section>
       <div class="resultado pendiente">${ICONO.lista}
-        <div><p class="grande">No hay productos congelados</p><p>Añádelos en Productos con el tipo «Congelado», su precio y su stock ideal.</p></div>
+        <div><p class="grande">No hay productos congelados</p><p>Puedes dictar la lista a Pillín o añadirlos a mano.</p></div>
         <button type="button" class="btn primario" data-ir="productos">Ir a productos</button></div>`;
+    pintarInventario($('inv'),fechaPartida(),pintarCongelado);
     return;
   }
 
@@ -65,7 +67,7 @@ export function pintarCongelado() {
     .sort((a, b) => a.producto.nombre.localeCompare(b.producto.nombre, 'es'));
   const texto = textoLista();
 
-  vista.innerHTML = `<h1>Congelado</h1>
+  vista.innerHTML = `<h1>Congelado</h1><section id="inv" class="tarjeta rp"></section>
     ${sinStock.length ? `<section class="tarjeta">
       <h2>Cuánto hay al empezar</h2>
       <p class="ayuda">La primera vez hay que contar lo que hay en la tienda de cada congelado (mejor antes de abrir o después del cierre). Si no hay nada, pon 0. Después, el stock lo llevan los cierres de cada día.</p>
@@ -88,6 +90,7 @@ export function pintarCongelado() {
           </div>`
         : `<div class="aviso ok">${ICONO.ok}<div><strong>No hace falta reponer nada</strong><p>Todo el congelado con stock ideal está al día.</p></div></div>`}
     </section>`;
+  pintarInventario($('inv'),fechaPartida(),pintarCongelado);
 }
 
 export function prepararCongelado() {
