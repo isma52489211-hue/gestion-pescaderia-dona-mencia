@@ -1,3 +1,4 @@
+import { pintarApertura, pedirApertura } from './apertura.js';
 import { pintarBuzon } from './buzon.js';
 // Sección «Día»: el género con el que se empieza, el cierre y el cuadre.
 
@@ -123,8 +124,9 @@ function pintarCifras() {
   ];
   $('dia-cifras').innerHTML = cifras.map(([k, v]) => `<div class="cifra"><small>${k}</small><strong>${v}</strong></div>`).join('');
 
+  $('dia-total').hidden = !r.productos;
   $('dia-total').innerHTML = r.productos
-    ? `<strong>${r.productos} ${r.productos === 1 ? 'producto' : 'productos'}</strong> · ${cantidades(r)} · Venta <strong>${fmtEuros(r.venta)}</strong>`
+    ? `<strong>${r.productos} ${r.productos === 1 ? 'producto' : 'productos'}</strong> · ${cantidades(r)} · Venta fresco <strong>${fmtEuros(r.venta)}</strong>`
     : 'Todavía no hay género apuntado';
 
   const faltan = [];
@@ -338,7 +340,7 @@ function tarjetaCongelado() {
   return `<section class="tarjeta">
     <header class="cat-cab">
       <img src="assets/iconos/${TIPOS.congelado.icono}.svg" alt="" width="44" height="44">
-      <div><h2>${TIPOS.congelado.nombre}</h2><p class="ayuda">Apunta solo lo que llega hoy del almacén. Lo demás sigue de un día para otro.</p></div>
+      <div><h2>${TIPOS.congelado.nombre}</h2><p class="ayuda">Solo para entregas adicionales después del recuento. No repitas lo dictado a Pillín.</p></div>
     </header>
     <details class="otros">
       <summary>Lo que llega hoy (${lista.filter((p) => lineaCongelado(estado.dias, p, fecha).llega).length} con llegada)</summary>
@@ -410,6 +412,7 @@ function panelGenero() {
   return `${cerrado ? `<div class="aviso ok">${ICONO.ok}
       <div><strong>Cierre terminado a las ${escapar(cerrado.hora)}</strong><p>El género de este día ya no se puede cambiar. Si hay que corregir algo, reabre el cierre en el paso 2.</p></div>
       <button type="button" class="btn secundario" data-paso-ir="2">Ir al cierre</button></div>` : ''}
+    <div id="inicio-congelado">${pintarApertura(fecha)}</div>
     ${cerrado ? '' : '<section class="tarjeta rp" id="buzon" aria-label="Reparto de Pillín"></section>'}
     <section class="tarjeta">
       <h2>Para empezar el día</h2>
@@ -429,7 +432,7 @@ function panelGenero() {
     <fieldset class="sin-marco"${cerrado ? ' disabled' : ''}>${secciones}${tarjetaCongelado()}</fieldset>
     <p class="ayuda" id="dia-sin-resultados" hidden>Ningún producto coincide con la búsqueda.</p>
     <div class="barra-total" id="dia-total" role="status"></div>
-    <h2>Resumen del género</h2>
+    <h2>Resumen del fresco</h2>
     <div class="cifras" id="dia-cifras"></div>
     <div id="dia-faltan"></div>
     <div class="acciones">
@@ -552,6 +555,16 @@ export function prepararDia() {
 
   vista.addEventListener('click', (e) => {
     const id = e.target.closest('button')?.id;
+    if(id==='ap-leer'){
+      if(hayMalEscrita())return;
+      const b=$('ap-leer');b.disabled=true;
+      pedirApertura().catch(()=>{b.disabled=false;avisar('No se pudo conectar con Pillín. Revisa la conexión.')});return;
+    }
+    if(id==='ap-parar'){
+      estado.ajustes.aperturaDiaria=false;
+      if(comprobarGuardado(guardar()))pintarPanel();else estado.ajustes.aperturaDiaria=true;
+      return;
+    }
     if (id === 'dia-anterior') return cambiarFecha(sumarDias(fecha, -1));
     if (id === 'dia-siguiente') return cambiarFecha(sumarDias(fecha, 1));
     if (id === 'dia-hoy' || id === 'dia-hoy-aviso') return cambiarFecha(hoyISO());
@@ -688,6 +701,7 @@ export function prepararDia() {
       comprobarGuardado(guardar());
       fila.classList.toggle('con-dato', !!valor);
       fila.querySelector('.fc-estado').textContent = textoStockCongelado(p);
+      $('inicio-congelado').innerHTML=pintarApertura(fecha);
       return;
     }
 

@@ -1,3 +1,4 @@
+import { iniciarApertura } from './vistas/apertura.js';
 import { leerCongelado } from './vistas/inventario.js';
 import { leerRetorno } from './vistas/buzon.js';
 import { esFecha } from './nucleo/fechas.js';
@@ -11,7 +12,7 @@ import { pintarDia, prepararDia, irAlDia } from './vistas/dia.js';
 import { pintarCongelado, prepararCongelado } from './vistas/congelado.js';
 import { pintarResumen, prepararResumen } from './vistas/resumen.js';
 
-export const VERSION = '0.11.0';
+export const VERSION = '0.12.0';
 
 // ---------- Navegación ----------
 
@@ -52,6 +53,7 @@ document.addEventListener('click', (e) => {
 
 // ---------- Arranque ----------
 
+if(!await iniciarApertura()){
 const congelado=await leerCongelado()||new URLSearchParams(location.search).get('vista')==='congelado';
 const retorno=await leerRetorno();
 const destino=retorno||new URLSearchParams(location.search).get('dia');
@@ -69,4 +71,6 @@ mostrarVista(congelado?'congelado':'dia');
 // Instalable en el móvil y usable sin conexión
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
 }

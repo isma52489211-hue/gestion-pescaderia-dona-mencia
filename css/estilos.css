@@ -491,3 +491,17 @@ h2 .paso-num { display: inline-grid; vertical-align: middle; margin: -4px 6px 0 
 #inv li span,#inv li small {display:block;margin:4px 0}
 #inv details li small {color:#963d29;font-weight:900}
 #inv button {width:100%;margin-top:12px}
+
+/* Apertura de congelado */
+.ap{border-top:4px solid var(--azul)}
+.ap-cab,.ap-filas li{display:flex;align-items:center;gap:12px}
+.ap-cab h2{margin:0}
+.ap-filas{padding:0;list-style:none;margin:0 0 14px}
+.ap-filas li{justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--borde);font-weight:900;overflow-wrap:anywhere}
+.ap-filas li b{flex:none;color:var(--azul);font-variant-numeric:tabular-nums}
+.ap-filas small{display:block;color:#546484;font-weight:400;font-size:14px}
+.ap-total{background:#eaf1fa;border-radius:10px;padding:12px;color:var(--azul);font-weight:900}
+.ap-alerta,.ap-sello{color:#99342f;font-weight:900}
+.ap-demo{margin:20px auto;max-width:620px;padding:0 12px}
+.ap .btn{width:100%;margin:6px 0}
+#dia-total{position:static}

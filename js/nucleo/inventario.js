@@ -1,6 +1,6 @@
 import { normalizar, crearProducto } from './productos.js';
 
-function comprobar(l) {
+export function comprobar(l) {
   if(typeof l?.producto!=='string'||!/^[\p{L}\p{N} ()+.,%/'-]{2,80}$/u.test(l.producto)||!/\p{L}/u.test(l.producto)||!['kg','ud','bolsa'].includes(l.unidad))throw Error('Producto o unidad incorrectos.');
   for(const k of ['cantidad','objetivo','pvp']){
     if(!(k in l))continue;

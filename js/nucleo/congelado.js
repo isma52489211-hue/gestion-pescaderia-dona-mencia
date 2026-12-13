@@ -58,7 +58,7 @@ function recorrerAnteriores(dias, producto, fecha) {
     const salidas = salidasDe(dias, f, producto.id);
     const fijado = habiaFijado(dias, f, producto.id);
     if (fijado != null) pendientes = []; // un día cerrado con el stock fijado es un punto de partida fiable
-    const habia = fijado ?? stock + (c.llega || 0);
+    const habia = fijado ?? (c.aperturaReal ?? stock) + (c.llega || 0);
     const queda = quedaAlCerrar(c, habia, salidas);
     if (queda != null) {
       stock = queda;
@@ -74,12 +74,12 @@ function recorrerAnteriores(dias, producto, fecha) {
 // Stock al empezar un día, antes de lo que llegue. null = no se sabe (falta el stock de partida).
 // Con días anteriores pendientes de recuento es solo una estimación: ver diasPendientesAntes.
 export function inicioDelDia(dias, producto, fecha) {
-  return recorrerAnteriores(dias, producto, fecha)?.stock ?? null;
+  return datosDia(dias,fecha,producto.id).aperturaReal ?? recorrerAnteriores(dias, producto, fecha)?.stock ?? null;
 }
 
 // Días anteriores pendientes de recuento que impiden saber con cuánto empezó este día
 export function diasPendientesAntes(dias, producto, fecha) {
-  if (habiaFijado(dias, fecha, producto.id) != null) return []; // cerrado y firmado: no se recalcula
+  if (datosDia(dias,fecha,producto.id).aperturaReal != null || habiaFijado(dias, fecha, producto.id) != null) return []; // cerrado y firmado: no se recalcula
   return recorrerAnteriores(dias, producto, fecha)?.pendientes ?? [];
 }
 

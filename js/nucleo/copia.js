@@ -46,7 +46,7 @@ function revisarDia(dia) {
   }
   for (const [id, c] of Object.entries(dia.congelado ?? {})) {
     if (!esObjeto(c)) return `el congelado «${id}» está dañado`;
-    for (const k of ['llega', 'queda', 'pvp', 'coste', 'habia']) if (!enteroONulo(c[k])) return `el congelado «${id}» tiene ${k} con decimales o mal escrito`;
+    for (const k of ['llega', 'queda', 'pvp', 'coste', 'habia', 'aperturaReal']) if (!enteroONulo(c[k])) return `el congelado «${id}» tiene ${k} con decimales o mal escrito`;
   }
   return null;
 }
